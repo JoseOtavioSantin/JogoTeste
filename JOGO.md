@@ -17,15 +17,19 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | Tecla | Ação |
 |---|---|
 | **W A S D** / setas | Andar |
+| **Espaço** | Rolamento (esquiva, fica invulnerável por um instante) |
 | **Clique esquerdo** | Atacar com a arma da mão, ou minerar uma jazida ao alcance |
 | **Clique direito** / **Q** | Especial da arma |
-| **1 a 8** | Escolher o slot da barra rápida (a arma usada é a do slot escolhido; slot vazio = mão livre) |
-| **I** / **Tab** | Inventário |
-| **E** | Interagir: guardar itens no acampamento, entrar e sair de masmorras |
+| **1 a 8** | Escolher o slot da barra rápida |
+| **F** | Usar o item da mão (poção, saco de dormir) |
+| **I** / **Tab** | Inventário (passe o mouse num item para ver dano, defesa e bônus) |
+| **E** | Interagir: guardar no acampamento, bancada, baú, filtro, teleporte, mascate, relicário, masmorras |
+| **T** | Pesquisa |
 | **P** | Tela de construção |
-| **R** | Girar a construção (esteiras) |
-| **M** | Mapa do que já foi explorado |
-| **Esc** | Fechar telas / cancelar a construção |
+| **R** | Girar a construção |
+| **M** | Mapa (botão direito põe/tira uma marca) |
+| **Enter** | Conversa (no multijogador) |
+| **Esc** | Pausa: salvar, opções, abrir para a rede, sair |
 
 ### Teclas de teste
 
@@ -41,33 +45,58 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 
 ---
 
+## Menus, save e multijogador
+
+- **Menu inicial:** continuar, novo jogo (nome, seed, modo criativo), carregar, entrar no jogo de um amigo, opções.
+- **Save:** 3 espaços. Salva sozinho a cada 5 minutos e ao fechar a janela.
+- **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Cada um enfrenta os bichos na própria tela.
+
+---
+
 ## O mundo
 
-- **Tiles isométricos 2:1** (32x16), com alturas (paredes, montanhas). O mundo é carregado em **chunks de 32x32** conforme você anda.
+- **Tiles isométricos 2:1** (32x16), com alturas. O mundo carrega em **chunks de 32x32** conforme você anda.
 - **Névoa de guerra:** o que você já viu continua revelado.
-- **Biomas:**
+- **Dia e noite:** um dia dura 10 minutos. À noite tudo fica azulado, a tocha acende e os ataques são mais prováveis.
 
-| Bioma | Como é | Minérios | Bichos |
+| Bioma | Onde | Minérios | Bichos |
 |---|---|---|---|
-| **Planalto** | grama, terra, rocha, árvores, montanhas | Ferro, Cobre, Carvão | Lebre-folha, Javali-de-pedra |
-| **Cavernas Escuras** | paredões altos, teto, escuridão com cogumelos e cristais que brilham | Carvão, Cristal pulsante | Aranha-de-cristal, Besouro-cogumelo |
-| **Pântano** | lama, juncos, árvores do pântano | Cobre, Metal vivo | Sapo-de-lodo |
-| **Masmorra** | interior das masmorras (ver abaixo) | — | (parte 2) |
+| **Planalto** | perto da base | Ferro, Cobre, Carvão | Lebre-folha, Javali-de-pedra |
+| **Cavernas Escuras** | em todo lugar | Carvão, Cristal pulsante | Aranha-de-cristal, Besouro-cogumelo |
+| **Pântano** | perto da base | Cobre, Metal vivo | Sapo-de-lodo |
+| **Deserto** | longe (clima quente) | Cobre, Ferro, Cristal | Escorpião |
+| **Floresta Antiga** | longe | Ferro, Carvão, Metal vivo | Urso, Cervo |
+| **Tundra** | longe (clima frio) | Ferro, Cristal | Lobo-da-neve |
 
-- **Cavernas:** ao entrar, o teto some, o mundo escurece e só ficam a luz em volta do jogador e os brilhos. As paredes na frente do jogador ficam transparentes (efeito "raio-x").
-- Nenhum bicho aparece perto do acampamento (menos de 14 tiles).
+- **Ruínas:** espalhadas pelo mundo (longe da base), com pilares, muros e um **relicário** no meio. **E** abre o relicário e solta tesouro, melhor quanto mais longe.
+- **Mascate:** fica ao lado do acampamento. **E** perto dele mostra 6 trocas, que mudam a cada dia.
+- Os bichos têm **nível** (mais fortes longe da base) e deixam itens ao morrer.
 
 ---
 
 ## Acampamento e automação
 
-- **Acampamento (5x5):** a casa da equipe. Guarda os recursos de todos, recebe o que as esteiras trazem e é onde você renasce. Com **E** perto dele você guarda os itens da mochila.
-- **Construções:**
-  - **Broca de madeira, a vapor e de cristal** (2x2): extraem a jazida embaixo delas. Cada nível é uma evolução feita no próprio lugar. Quando a broca está trabalhando, aparece um operário.
-  - **Esteira:** leva os itens adiante e faz curvas e emendas.
-- **Custo:** sai do estoque do acampamento (compartilhado pela equipe).
-- **Itens:** Minério de ferro, Minério de cobre, Carvão, Cristal pulsante, Metal vivo, e as armas.
-- **Inventário:** 8 slots na barra rápida, 24 na mochila e 3 de equipamento.
+- **Acampamento (5x5):** guarda os recursos de todos e recebe o que as esteiras trazem. **E** perto dele guarda os itens da mochila.
+- **Construções** (algumas precisam de pesquisa, tecla **T**):
+
+| Construção | O que faz |
+|---|---|
+| Broca (madeira, vapor, cristal) | extrai a jazida embaixo; com energia, +60% |
+| Esteira / Esteira rápida | leva os itens (a rápida, 2x) |
+| Divisor | reparte os itens entre as saídas |
+| Filtro | só deixa passar o item escolhido (**E** com o item na mão) |
+| Túnel | passa itens por baixo de outras coisas |
+| Braço | pega de uma construção e põe na seguinte |
+| Baú | guarda até 200 itens (**E** pega tudo) |
+| Fornalha | derrete minério em barras (com carvão) |
+| Bancada | fabrica armas, armaduras, poções e peças (**E**) |
+| Gerador | queima carvão e dá energia num raio de 10 |
+| Torreta | atira nos bichos; usa munição do acampamento |
+| Pedra de teleporte | **E** viaja para outra pedra |
+| Cama / saco de dormir | **F** muda o lugar onde você renasce |
+
+- **Pesquisa (T):** fundição, logística, automação, energia, defesa, aço e vida. Cada uma custa recursos do estoque.
+- **Despertar:** quanto mais máquinas, mais rápido a barra enche (e mais rápido à noite). Em 100%, uma **onda de bichos** ataca o acampamento; quem chega rouba parte do estoque. Torretas ajudam.
 
 ---
 
@@ -82,16 +111,16 @@ Mire com o mouse e ataque. Cada arma tem um ataque e um especial:
 | **Cajado** | bola mágica com dano em área (gasta mana) | **Gelo:** área que causa dano e deixa os inimigos lentos |
 | **Machado** | golpe pesado e lento, empurra forte | **Pancada no chão:** atordoa em volta |
 
-- **Kit inicial:** espada, arco, cajado e machado nas teclas 1 a 4.
-- **Vida e mana:** aparecem no painel de status.
-- **Morte:** você renasce no acampamento. Ainda falta deixar os itens no lugar onde morreu.
+- Armas e armaduras melhores saem da bancada, dos baús e dos chefes.
+- **Nível:** cada nível dá mais vida, mana e dano.
+- **Morte:** tudo o que você carrega cai numa **sacola** onde você morreu (aparece no mapa); o equipamento vestido fica. Você renasce na cama ou no acampamento.
 
 ---
 
 ## Masmorras
 
-- **Onde ficam:** cada região de 150x150 tiles tem uma masmorra, sempre a mais de 45 tiles do acampamento. Elas aparecem no mapa (**M**).
-- **Nível:** cresce com a distância do acampamento (nível = 1 + distância / 110). O nível define o tema:
+- **Onde ficam:** cada região de 150x150 tiles tem uma, a mais de 45 tiles do acampamento. Aparecem no mapa (**M**).
+- **Nível:** cresce com a distância. Para entrar é preciso ter nível 1 + (nível da masmorra − 1) × 2.
 
 | Nível | Masmorra | Chefe |
 |---|---|---|
@@ -102,10 +131,8 @@ Mire com o mouse e ataque. Cada arma tem um ataque e um especial:
 | 5 | Forja Infernal | Demônio da Forja |
 | 6+ | Castelo Sombrio | Lich Coroado |
 
-- **Entrar:** **E** na entrada, depois **Entrar**. Você surge ao lado da escada.
-- **Sair:** **E** perto da escada ou do portal no fundo da sala do chefe.
-- **Planta:** cada masmorra segue a imagem desenhada para ela (`Personagem/Massmorra1..6.jpeg`), com sala de entrada, salas com baús, corredores, rios com pontes e a sala do chefe.
-- **Visual:** é escuro lá dentro. Tochas, braseiros e cristais iluminam em volta.
+- **Dentro:** monstros do tema pelo caminho (esqueletos, arqueiros, morcegos, golens, espíritos, diabretes, cavaleiros...), baús (**E**) e o chefe, que tem barra de vida, ataques avisados no chão e fica furioso com metade da vida.
+- **Portal de volta:** só acende depois que o chefe cai. O chefe volta em 10 minutos e os monstros em 5.
 
 ---
 
@@ -114,34 +141,20 @@ Mire com o mouse e ataque. Cada arma tem um ataque e um especial:
 Toda a arte vem do **Gemini**, com fundo magenta e no estilo do personagem (`Personagem/inicial.jpeg`), e é processada para o jogo:
 
 - **Personagem, bichos, chefes, prédios, armas:** viram folhas de sprites em `assets/` (ferramenta `tools/process_sprite.gd`).
-- **Mapa:** o terreno é desenhado em código em alta resolução (`world/tile_art.gd`).
-- **Masmorras:** usam um kit de 3 imagens por tema:
-  - `<tema>_piso.jpeg`: textura do chão, vista de cima e sem emenda.
-  - `<tema>_parede.jpeg`: textura da parede, de frente e sem emenda.
-  - `<tema>_objetos.jpeg`: 16 enfeites em grade 4x4.
+- **Mapa:** o terreno é desenhado em código (`world/tile_art.gd`); a água e a lava se mexem.
+- **Masmorras:** kit de 3 imagens por tema (`<tema>_piso.jpeg`, `<tema>_parede.jpeg`, `<tema>_objetos.jpeg`). Só a Cripta tem o kit; as outras usam o desenho em código.
+- **Monstros novos** (masmorras e biomas distantes) ainda são desenhados em código.
 
 ---
 
 ## Andamento
 
-### Feito
-- [x] Mundo infinito com chunks, névoa, biomas, cavernas e visual isométrico em alta resolução
-- [x] Jogador com sprite, animações, mineração, inventário e HUD (status, minimapa, barra rápida)
-- [x] Construção: acampamento, brocas (3 níveis) e esteiras
-- [x] Bichos por bioma
-- [x] Combate com 4 armas e animações de ataque
-- [x] Modo criativo (F9)
-- [x] Masmorras, parte 1: 6 plantas, entrar e sair, chefes parados na sala
-- [x] Kit de arte da Cripta Antiga
+Feito: tudo do [PROJETO.md](PROJETO.md) (save, menus, som, masmorras completas, fabricação, automação, pesquisa, Despertar, dia e noite, biomas distantes, ruínas, mascate, teleporte, multijogador).
 
-### Próximos passos
-- [ ] Kits de arte das outras 5 masmorras
-- [ ] Masmorras, parte 2: inimigos pelo caminho, luta com o chefe, baús com recompensa e portal só depois do chefe
-- [ ] Morte deixa os itens no lugar; renascer na última "home"
-- [ ] Cristal pulsante (etapa 4 do MVP)
-- [ ] Despertar, criatura e torreta (etapa 5)
-- [ ] Multiplayer cooperativo pela rede (etapa 6)
-- [ ] XP liberando áreas (nível mínimo para certas masmorras e cavernas)
+Próximos passos:
+- [ ] Sprites dos monstros novos e kits das outras 5 masmorras
+- [ ] Bichos sincronizados na rede
+- [ ] Gerar o .exe (falta baixar os export templates do Godot)
 
 ---
 

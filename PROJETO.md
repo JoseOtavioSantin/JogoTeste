@@ -14,17 +14,20 @@ O que o jogo já tem está em [JOGO.md](JOGO.md).
 
 | Área | Situação |
 |---|---|
-| Mundo, biomas, cavernas, névoa | ✅ sólido |
-| Mineração, brocas, esteiras, acampamento | ✅ funciona, poucas construções |
-| Combate (4 armas) | ✅ funciona, só contra bichos do mundo |
-| Masmorras | 🟡 dá para entrar e andar, mas ainda não tem inimigos, luta ou recompensa |
-| Arte | 🟡 personagem, bichos, chefes e Cripta com arte própria; o resto é desenhado em código |
-| **Salvar o jogo** | ❌ não existe: ao fechar, tudo se perde |
-| **Som e música** | ❌ nenhum |
-| **Menu inicial / pausa / opções** | ❌ o jogo abre direto no mundo |
-| **Multiplayer** | ❌ a base está pronta (comandos passam pelo host), mas a rede não existe |
-| **Controle de versão (git)** | ❌ a pasta está em `GitHub/` mas não é um repositório: não tem histórico nem backup |
-| Testes automáticos | ❌ só testes temporários feitos durante as conversas |
+| Mundo, biomas, cavernas, névoa | ✅ sólido, agora com **deserto, floresta antiga e tundra** longe da base e **ruínas com relicário** |
+| Mineração e automação | ✅ brocas, esteiras (normal e rápida), divisor, filtro, túnel, braço, baú, fornalha, gerador, torreta, pedra de teleporte |
+| Fabricação e pesquisa | ✅ bancada com 21 receitas; 7 pesquisas liberam as máquinas |
+| Combate | ✅ 4+ armas, especiais, esquiva, poções, bichos com nível, arqueiros, chefes com fases |
+| Masmorras | ✅ monstros por tema, chefe com barra de vida, baús, portal que abre ao vencer, tudo volta depois de um tempo |
+| Despertar e ataques | ✅ máquinas acordam o mundo; ondas atacam o acampamento e roubam estoque |
+| Dia e noite | ✅ ciclo de 10 min, noite azulada com a tocha acesa |
+| Mascate | ✅ trocas diferentes a cada dia |
+| Salvar | ✅ 3 espaços, salva a cada 5 min e ao fechar |
+| Som e música | ✅ efeitos e músicas por lugar (feitos em código) |
+| Menus | ✅ inicial, pausa (Esc), opções |
+| **Multiplayer** | ✅ por IP (ENet), até 4, com conversa |
+| Git | ✅ repositório local com histórico |
+| Testes automáticos | ✅ 80 verificações (`tests/`) |
 
 O código tem uns **8.900 linhas de GDScript**, bem organizado em `autoload/`, `world/`, `entities/`, `simulation/` e `ui/`, com todos os dados centralizados em `defs.gd`.
 
@@ -151,6 +154,16 @@ Pensando em **ter algo jogável de ponta a ponta o quanto antes**:
 > Depois do passo 5 o jogo já tem um **ciclo completo**: minerar → automatizar → fabricar equipamento → enfrentar masmorras mais difíceis → conseguir materiais melhores.
 
 ---
+
+## 6b. O que foi feito (dezembro de 2026)
+
+Tudo das seções 2 a 5 foi feito, com estas escolhas: **3 espaços de save**, **ao morrer cai tudo o que carrega numa sacola** (o equipamento vestido fica), **multiplayer por IP** e **foco equilibrado**.
+
+Ainda fica para depois:
+
+- **Gerar o .exe**: o preset "Windows" já existe (`export_presets.cfg`); falta baixar os *export templates* do Godot 4.8 (Editor → Gerenciar modelos de exportação) e exportar para `build/`.
+- **Bichos sincronizados na rede**: hoje cada jogador enfrenta os bichos na própria tela; construções, minério, estoque, tempo e progresso são compartilhados.
+- **Arte**: sprites dos monstros novos e kits das outras 5 masmorras (os prompts estão na conversa); por enquanto são desenhados em código.
 
 ## 7. Decisões que dependem de você
 
