@@ -66,6 +66,9 @@ func _ready() -> void:
 	if Net.active:
 		for id in multiplayer.get_peers():
 			_add_remote(id)
+	var chat := ChatBox.new()
+	chat.name = "Conversa"
+	add_child(chat)
 	Net.peer_joined.connect(_add_remote)
 	Net.peer_left.connect(_remove_remote)
 	Net.remote_moved.connect(_on_remote_moved)

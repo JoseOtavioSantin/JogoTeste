@@ -277,3 +277,34 @@ func _rx_sync(payload: Dictionary) -> void:
 	var drops = Game.world_state.get("drops", {})
 	Game.world_state = payload["state"]
 	Game.world_state["drops"] = drops
+
+
+# =============================================================================
+#  Conversa
+# =============================================================================
+
+signal chat_received(from_name: String, text: String)
+
+
+func send_chat(text: String) -> void:
+	text = text.strip_edges().left(120)
+	if text == "" or not active:
+		return
+	var me := Game.local_player()
+	var who := me.display_name if me else "?"
+	chat_received.emit(who, text)
+	if is_host:
+		for p in multiplayer.get_peers():
+			_rx_chat.rpc_id(p, who, text)
+	else:
+		_rx_chat.rpc_id(1, who, text)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_chat(who: String, text: String) -> void:
+	chat_received.emit(who, text)
+	if is_host:
+		var sender := multiplayer.get_remote_sender_id()
+		for p in multiplayer.get_peers():
+			if p != sender:
+				_rx_chat.rpc_id(p, who, text)
