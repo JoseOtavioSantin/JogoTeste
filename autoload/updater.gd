@@ -84,7 +84,7 @@ func update() -> void:
 		progress.emit("Não deu para começar o download.")
 
 
-func _install() -> void:
+func _install(relaunch := true) -> void:
 	progress.emit("Instalando...")
 	await get_tree().process_frame
 	var zip := ZIPReader.new()
@@ -114,6 +114,9 @@ func _install() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ZIP_PATH))
 	progress.emit("Preparando as imagens novas (%d arquivos)..." % count)
 	await get_tree().process_frame
+	if not relaunch:
+		busy = false
+		return
 	var exe := OS.get_executable_path()
 	# Importa as imagens novas (o Godot só faz isso pelo editor) e reabre.
 	OS.execute(exe, ["--headless", "--path", root, "--import"])
