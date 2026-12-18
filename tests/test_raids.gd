@@ -9,7 +9,7 @@ func test_ataque_rouba_estoque(t) -> void:
 	game.start_world(321)
 	var main: Node = load("res://main.tscn").instantiate()
 	t.root.add_child(main)
-	await t.frames(5)
+	await t.frames(60) # mundo em volta carregado (um chunk por quadro)
 	var raids = main.get_node("Ataques")
 	game.world_state["despertar"] = 100.0
 	await t.frames(3)

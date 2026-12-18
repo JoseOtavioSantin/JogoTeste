@@ -103,7 +103,7 @@ func _ellipse_line(r: float, c: Color, w: float) -> void:
 
 ## Partículas rápidas (poeira, lascas, faíscas): somem sozinhas.
 static func puff(parent: Node, at: Vector2, color: Color, amount := 10, speed := 40.0, up := true) -> void:
-	if parent == null:
+	if parent == null or Settings.get_value("modo_leve"):
 		return
 	var p := CPUParticles2D.new()
 	p.position = at

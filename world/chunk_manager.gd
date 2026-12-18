@@ -15,7 +15,7 @@ signal chunk_unloaded(coord: Vector2i)
 ## Raio de carregamento em chunks (3 => área de 7x7 chunks = 224x224 tiles).
 @export var load_radius := 3
 ## Limite de chunks gerados por frame, para não travar quando o jogador corre.
-@export var max_gen_per_frame := 2
+@export var max_gen_per_frame := 1 ## um por quadro: evita soluços em PC fraco
 
 ## Posições (em pixels) que mantêm o mundo carregado. Na etapa 6, uma por jogador.
 var focus_points: Array[Vector2] = []

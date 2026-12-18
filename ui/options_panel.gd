@@ -28,6 +28,7 @@ func _ready() -> void:
 	_check(box, "V-Sync", "vsync")
 	_check(box, "Tela treme nos golpes", "tremor_tela")
 	_check(box, "Números de dano", "numeros_dano")
+	_check(box, "Modo leve (PC fraco: sem luzes e partículas)", "modo_leve")
 
 	var keys := Label.new()
 	keys.text = "Teclas: WASD andar · clique atacar/minerar · Q especial · Espaço esquivar\nE interagir · I inventário · P construir · M mapa · 1-8 barra · Esc pausa"

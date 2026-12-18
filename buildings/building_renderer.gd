@@ -48,8 +48,21 @@ func _on_removed(b: Building) -> void:
 		_views.erase(b.id)
 
 
-func _process(_delta: float) -> void:
-	queue_redraw()
+var _redraw_t := 0.0
+var _shapes := {} ## forma de cada esteira (refeita a cada meio segundo)
+var _shapes_t := 0.0
+
+
+func _process(delta: float) -> void:
+	# Esteiras redesenham ~30x/s (o movimento continua liso e custa metade).
+	_redraw_t -= delta
+	_shapes_t -= delta
+	if _shapes_t <= 0.0:
+		_shapes_t = 0.5
+		_shapes.clear()
+	if _redraw_t <= 0.0:
+		_redraw_t = 1.0 / 30.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -65,7 +78,9 @@ func _draw() -> void:
 		var c := Game.tile_to_world(b.origin)
 		if not area.has_point(c):
 			continue
-		var shape := sim.conveyor_shape(b)
+		if not _shapes.has(b.id):
+			_shapes[b.id] = sim.conveyor_shape(b)
+		var shape: Dictionary = _shapes[b.id]
 		visible_belts.append([b, c, shape])
 		var fast: bool = b.type == Defs.Building.ESTEIRA_RAPIDA
 		draw_conveyor(self, c, b.rot, t * (2.0 if fast else 1.0), Color(1.0, 0.92, 0.8) if fast else Color.WHITE, shape["side"], shape["cap_back"], shape["cap_front"])

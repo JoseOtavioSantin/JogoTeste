@@ -20,6 +20,8 @@ var _tex: ImageTexture
 var _tex_origin := Vector2i.ZERO ## tile do canto (0,0) da textura em uso
 var _build_origin := Vector2i.ZERO ## tile do canto da imagem sendo montada
 var _build_row := 0
+var _rest := 0.0 ## pausa entre uma remontagem e outra (economiza processamento)
+var _last_pos := Vector2.INF
 
 
 func _ready() -> void:
@@ -34,8 +36,14 @@ func _start_build() -> void:
 	_build_row = 0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if Game.chunks == null:
+		return
+	if state.grid_pos.distance_squared_to(_last_pos) > 0.0004:
+		_last_pos = state.grid_pos
+		queue_redraw()
+	if _rest > 0.0:
+		_rest -= delta
 		return
 	var end := mini(_build_row + ROWS_PER_FRAME, GRID)
 	for y in range(_build_row, end):
@@ -46,7 +54,8 @@ func _process(_delta: float) -> void:
 		_tex.update(_img)
 		_tex_origin = _build_origin
 		_start_build()
-	queue_redraw()
+		_rest = 0.5
+		queue_redraw()
 
 
 func _tile_color(t: Vector2i) -> Color:

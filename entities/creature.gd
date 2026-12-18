@@ -71,6 +71,7 @@ var raid_target := Vector2.ZERO
 var puppet := false
 var net_id := ""
 var _net_target := Vector2.ZERO
+var _idle_acc := 0.0
 
 
 func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
@@ -157,6 +158,14 @@ func stun(seconds: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Fora da tela e sem caçar: pensa só 5x por segundo (economiza muito
+	# com dezenas de bichos carregados).
+	if not puppet and not raid and _state != State.CACANDO and not _dead and _offscreen():
+		_idle_acc += delta
+		if _idle_acc < 0.2:
+			return
+		delta = _idle_acc
+	_idle_acc = 0.0
 	_flash = maxf(_flash - delta * 5.0, 0.0)
 	_show_hp = maxf(_show_hp - delta, 0.0)
 	_slow_t = maxf(_slow_t - delta, 0.0)
@@ -741,3 +750,10 @@ func _puppet_step(delta: float) -> void:
 	visible = _fade > 0.0
 	modulate.a = _fade
 	queue_redraw()
+
+
+## Longe da tela (com folga)?
+func _offscreen() -> bool:
+	var p := get_global_transform_with_canvas().origin
+	var r := get_viewport_rect().grow(160.0)
+	return not r.has_point(p)

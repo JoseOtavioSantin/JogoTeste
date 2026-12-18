@@ -15,8 +15,14 @@ func _ready() -> void:
 	tooltip_text = "Despertar: sobe com o tempo e com as máquinas.\nCheio = ataque à base (monstros roubam o estoque).\nTorres de defesa ajudam."
 
 
-func _process(_delta: float) -> void:
-	queue_redraw()
+var _redraw_t := 0.0
+
+
+func _process(delta: float) -> void:
+	_redraw_t -= delta
+	if _redraw_t <= 0.0:
+		_redraw_t = 0.25
+		queue_redraw()
 
 
 func _draw() -> void:

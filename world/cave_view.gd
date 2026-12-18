@@ -8,7 +8,7 @@ const DARK := Color(0.12, 0.1, 0.18) ## cor do mundo lá dentro
 const NIGHT := Color(0.24, 0.28, 0.48) ## lá fora, de noite
 const FADE_TIME := 0.45 ## segundos para entrar/sair do escuro
 const GLOW_RADIUS := 13 ## tiles em volta do jogador onde acendemos brilhos
-const MAX_GLOWS := 40
+const MAX_GLOWS := 20
 const VOID_RADIUS := 30 ## tiles em volta do jogador cobertos de breu (o que não é caverna)
 
 var chunks: ChunkManager
@@ -152,7 +152,10 @@ func _process(delta: float) -> void:
 	var outdoor := Color.WHITE.lerp(NIGHT, night)
 	_dark.visible = _amount > 0.001 or night > 0.001
 	_dark.color = outdoor.lerp(_dark_target, _amount)
-	_player_light.enabled = _dark.visible
+	var leve: bool = Settings.get_value("modo_leve")
+	if leve: # sem luzes: escuridão bem mais clara para ainda dar para ver
+		_dark.color = _dark.color.lerp(Color.WHITE, 0.55)
+	_player_light.enabled = _dark.visible and not leve
 	_player_light.energy = 1.3 * maxf(_amount, night * 0.85)
 	_xray.set_shader_parameter("strength", _amount)
 	_xray.set_shader_parameter("player_pos", Game.grid_to_world(player.state.grid_pos))
@@ -169,7 +172,7 @@ func _process(delta: float) -> void:
 		_void_cells.clear()
 		_void_center = Vector2i(1 << 30, 0)
 
-	if not _dark.visible:
+	if not _dark.visible or Settings.get_value("modo_leve"):
 		if _last_tile.x != 1 << 30:
 			for l in _glows:
 				l.enabled = false
@@ -179,8 +182,10 @@ func _process(delta: float) -> void:
 		_last_tile = tile
 		_place_glows(tile)
 	for l in _glows:
-		if l.enabled:
+		# Luz com força zero ainda custa caro (redesenha tudo em volta): desliga.
+		if l.has_meta("energy"):
 			l.energy = float(l.get_meta("energy")) * _amount
+			l.visible = l.enabled and l.energy > 0.01
 
 
 ## Acende luzes nos cogumelos e cristais mais perto do jogador.
