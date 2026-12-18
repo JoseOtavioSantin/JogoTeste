@@ -37,7 +37,7 @@ func _ready() -> void:
 	_build_main()
 
 	var ver := Label.new()
-	ver.text = "Expedição · protótipo"
+	ver.text = "Expedição · versão %d" % Updater.local_version
 	ver.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.position = Vector2(14, -30)
@@ -82,6 +82,7 @@ func _build_main() -> void:
 	_button("Entrar no jogo de um amigo", _show_join)
 	_button("Opções", _show_options)
 	_button("Sair", func() -> void: get_tree().quit())
+	_add_update_button()
 
 
 func _button(text: String, cb: Callable) -> Button:
@@ -325,3 +326,34 @@ func _show_join() -> void:
 	box.add_child(back)
 	_open_panel(panel)
 	ip_e.grab_focus()
+
+
+## Atualização: confere no GitHub e, se tiver versão nova, mostra o botão.
+func _add_update_button() -> void:
+	var upd := _button("", func() -> void: pass)
+	upd.visible = false
+	upd.add_theme_color_override("font_color", Color("8fe06a"))
+	_main_box.move_child(upd, 3) # logo depois do título
+	var status := Label.new()
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_color_override("font_color", UiStyle.TEXT)
+	status.visible = false
+	_main_box.add_child(status)
+	_main_box.move_child(status, 4)
+	for c in upd.pressed.get_connections():
+		upd.pressed.disconnect(c["callable"])
+	upd.pressed.connect(func() -> void:
+		Sfx.play("ui")
+		upd.disabled = true
+		Updater.update())
+	Updater.progress.connect(func(t: String) -> void:
+		if is_instance_valid(status):
+			status.visible = true
+			status.text = t
+			if not Updater.busy:
+				upd.disabled = false)
+	Updater.checked.connect(func(_v: int) -> void:
+		if is_instance_valid(upd) and Updater.has_update():
+			upd.text = "⬇  Atualizar (versão %d → %d)" % [Updater.local_version, Updater.remote_version]
+			upd.visible = true)
+	Updater.check()
