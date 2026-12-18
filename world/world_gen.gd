@@ -336,16 +336,28 @@ func generate_chunk(chunk_coord: Vector2i) -> Chunk:
 # =============================================================================
 
 ## Centro da ruína do quadrado (cx, cy), ou Vector2i.MAX se não tem.
+var _ruin_cache: Dictionary[Vector2i, Vector2i] = {}
+
+
 func ruin_center(cx: int, cy: int) -> Vector2i:
+	var key := Vector2i(cx, cy)
+	if not _ruin_cache.has(key):
+		_ruin_cache[key] = _ruin_center(cx, cy)
+	return _ruin_cache[key]
+
+
+func _ruin_center(cx: int, cy: int) -> Vector2i:
 	var h := hash(Vector3i(cx, cy, world_seed ^ 0x5151))
 	if (h & 0xff) > 90: # ~35% dos quadrados
 		return Vector2i.MAX
 	var c := Vector2i(cx * RUIN_CELL + 12 + ((h >> 8) % (RUIN_CELL - 24)), cy * RUIN_CELL + 12 + ((h >> 16) % (RUIN_CELL - 24)))
 	if Vector2(c).length() < RUIN_MIN_DIST:
 		return Vector2i.MAX
-	var b := biome_at(c.x, c.y)
-	if b == Defs.Biome.CAVERNAS or b == Defs.Biome.MASMORRA:
-		return Vector2i.MAX
+	# Nada de caverna nem masmorra em volta (a área toda tem que ser aberta).
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, 7), Vector2i(7, 7), Vector2i(0, -8), Vector2i(0, 8), Vector2i(-8, 0), Vector2i(8, 0)]:
+		var b := biome_at(c.x + o.x, c.y + o.y)
+		if b == Defs.Biome.CAVERNAS or b == Defs.Biome.MASMORRA:
+			return Vector2i.MAX
 	return c
 
 
