@@ -23,6 +23,7 @@ var free_camera := FreeCamera.new()
 var player: Player
 var build_tool := BuildTool.new()
 var pause_menu := PauseMenu.new()
+var dungeon_view: DungeonView
 var cave_view: CaveView
 
 
@@ -78,11 +79,12 @@ func _ready() -> void:
 	add_child(spawner)
 
 	# Entradas de masmorra (desenho no mundo + "E: entrar").
-	var dungeon_view := DungeonView.new()
+	dungeon_view = DungeonView.new()
 	dungeon_view.name = "Masmorras"
 	dungeon_view.state = state
 	dungeon_view.world_root = chunks.y_root
 	add_child(dungeon_view)
+	Drops.root = chunks.y_root
 
 	var cursor := TileCursor.new()
 	cursor.name = "TileCursor"
@@ -112,6 +114,12 @@ func _ready() -> void:
 	var hud := Hud.new()
 	hud.state = state
 	add_child(hud)
+	var boss_layer := CanvasLayer.new()
+	boss_layer.layer = 9
+	add_child(boss_layer)
+	var boss_bar := BossBar.new()
+	boss_bar.dungeon_view = dungeon_view
+	boss_layer.add_child(boss_bar)
 
 	var inventory := InventoryMenu.new()
 	inventory.name = "InventoryMenu"
@@ -138,6 +146,10 @@ func _ready() -> void:
 
 	pause_menu.name = "Pausa"
 	add_child(pause_menu)
+	# Subiu de nível: aviso e som.
+	state.leveled_up.connect(func(lv: int) -> void:
+		Game.notify("Nível %d!  Mais vida, mana e dano." % lv, Color("f0d060"))
+		Sfx.play("levelup"))
 
 
 func _process(_delta: float) -> void:
@@ -157,6 +169,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_ESCAPE:
 			pause_menu.toggle()
+		KEY_F:
+			if not Game.ui_blocking:
+				_use_selected()
 		KEY_F1:
 			$DebugHud.visible = not $DebugHud.visible
 		KEY_F2:
@@ -186,8 +201,24 @@ func _unhandled_input(event: InputEvent) -> void:
 func _music_mood() -> String:
 	var tile := Vector2i((player.state.grid_pos + Vector2(0.5, 0.5)).floor())
 	var biome := chunks.get_biome(tile)
+	if dungeon_view and dungeon_view.active_boss():
+		return "chefe"
 	if biome == Defs.Biome.MASMORRA:
 		return "masmorra"
 	if cave_view.inside:
 		return "caverna"
 	return "planalto"
+
+
+## F: usa o item da mão (poção bebe, saco de dormir vira a nova casa).
+func _use_selected() -> void:
+	var st := player.state
+	var item := st.slot_item[st.selected_slot]
+	if Game.submit_command(Commands.use_item(st.selected_slot)):
+		if item == Defs.Item.CAMA:
+			Game.notify("Sua casa agora é aqui: você volta para cá ao desmaiar.", Color("8fd06a"))
+			Sfx.play("build")
+		else:
+			Sfx.play("pickup", 0.0, 0.7)
+	elif Defs.ITEM_INFO.get(item, {}).has("use"):
+		Sfx.play("ui_back")

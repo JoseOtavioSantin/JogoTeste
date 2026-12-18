@@ -35,6 +35,12 @@ var _inside_id := ""
 var _inside_nodes: Array[Node] = []
 var _exits: Array[Vector2] = [] ## escada e portal (tiles do mundo)
 var _near_exit := false
+var _dungeon: Dictionary = {}
+var _portal: Marker
+var _boss: Boss
+var _chests: Array = [] ## Marker de cada baú
+var _near_chest := -1
+var _boss_check := 0.0
 var _banner := Label.new()
 var _banner_time := 0.0
 
@@ -131,15 +137,7 @@ func _process(delta: float) -> void:
 		_banner.visible = _banner_time > 0.0
 
 	if _inside_id != "":
-		_near = {}
-		_near_exit = false
-		for e in _exits:
-			if state.grid_pos.distance_to(e) <= CommandProcessor.EXIT_REACH:
-				_near_exit = true
-		_hint_panel.visible = _near_exit and not Game.ui_blocking
-		if _hint_panel.visible:
-			_hint.text = "E: sair da masmorra"
-			_hint_panel.reset_size()
+		_update_inside(delta)
 		return
 
 	_near_exit = false
@@ -184,7 +182,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Game.ui_blocking or not event.is_action_pressed("interagir"):
 		return
-	if _near_exit:
+	if _near_chest >= 0:
+		if Game.submit_command(Commands.open_chest(_inside_id, _near_chest)):
+			Sfx.play("chest")
+			Game.notify("Baú aberto!", Color("f0c860"))
+		get_viewport().set_input_as_handled()
+	elif _near_exit:
 		Game.submit_command(Commands.leave_dungeon())
 		get_viewport().set_input_as_handled()
 	elif not _near.is_empty():
@@ -196,9 +199,18 @@ func _open(d: Dictionary) -> void:
 	_dialog_data = d
 	_d_title.text = d["name"]
 	var lvl: int = d["level"]
-	_d_level.text = "Nível recomendado: %d   (você: %d)" % [lvl, state.level]
-	_d_level.add_theme_color_override("font_color", Color("e06a50") if state.level < lvl else Color("8fd06a"))
+	var need := CommandProcessor.required_level(d)
+	_d_level.text = "Nível da masmorra: %d   ·   Precisa: nível %d   (você: %d)" % [lvl, need, state.level]
+	_d_level.add_theme_color_override("font_color", Color("e06a50") if state.level < need else Color("8fd06a"))
+	if DungeonState.boss_dead(d["id"]):
+		_d_boss.text = "Chefe: %s  (derrotado; volta em alguns minutos)" % d["boss_name"]
+		_show_dialog()
+		return
 	_d_boss.text = "Chefe: %s" % d["boss_name"]
+	_show_dialog()
+
+
+func _show_dialog() -> void:
 	_dialog.visible = true
 	Game.ui_blocking = true
 
@@ -207,7 +219,11 @@ func _enter() -> void:
 	var d := _dialog_data
 	_close()
 	if not d.is_empty():
-		Game.submit_command(Commands.enter_dungeon(d["id"]))
+		if state.level < CommandProcessor.required_level(d) and not Game.creative:
+			Game.notify("Você precisa do nível %d para entrar aqui." % CommandProcessor.required_level(d), Color("e06a50"))
+			Sfx.play("ui_back")
+		elif Game.submit_command(Commands.enter_dungeon(d["id"])):
+			Sfx.play("portal")
 
 
 func _close() -> void:
@@ -226,12 +242,17 @@ func _set_inside(id: String) -> void:
 			n.queue_free()
 	_inside_nodes.clear()
 	_exits.clear()
+	_chests.clear()
+	_portal = null
+	_boss = null
+	_dungeon = {}
 	_inside_id = id
 	if id == "":
 		return
 	var d := Game.dungeons.by_id(id)
 	if d.is_empty():
 		return
+	_dungeon = d
 	var lay := DungeonLayouts.get_layout(d["theme"])
 	var info := DungeonLayouts.theme_info(d["theme"])
 	var glow: Color = info["glow"]
@@ -248,7 +269,7 @@ func _set_inside(id: String) -> void:
 	portal.tile = DungeonSites.to_world(d, lay.portal)
 	portal.glow = glow
 	_add_inside(portal)
-	_exits.append(Vector2(portal.tile))
+	_portal = portal
 
 	for c in lay.chests:
 		var chest := Marker.new()
@@ -256,12 +277,10 @@ func _set_inside(id: String) -> void:
 		chest.tile = DungeonSites.to_world(d, c)
 		chest.glow = Color(1.0, 0.85, 0.45)
 		_add_inside(chest)
+		_chests.append(chest)
 
-	var boss := BossFigure.new()
-	boss.tile = DungeonSites.to_world(d, lay.boss)
-	boss.title = info["boss_name"]
-	boss.sheet_path = BOSS_DIR + String(info["boss"])
-	_add_inside(boss)
+	_spawn_boss()
+
 
 	_banner.text = "%s  ·  Nv. %d" % [d["name"], d["level"]]
 	_banner.visible = true
@@ -316,6 +335,8 @@ class Marker extends Node2D:
 	var kind := STAIRS
 	var tile := Vector2i.ZERO
 	var glow := Color.WHITE
+	var active := true ## portal: só abre depois do chefe
+	var opened := false ## baú já aberto
 	var _light := PointLight2D.new()
 	var _t := 0.0
 
@@ -333,7 +354,10 @@ class Marker extends Node2D:
 		# Só aparece depois de descoberto (não entrega onde ficam os baús).
 		visible = Game.chunks.reveal_all or Game.is_revealed(tile)
 		if kind == PORTAL:
-			_light.energy = 0.85 + sin(_t * 2.4) * 0.2
+			_light.energy = (0.85 + sin(_t * 2.4) * 0.2) if active else 0.15
+			queue_redraw()
+		elif kind == CHEST:
+			_light.energy = 0.15 if opened else 0.5
 			queue_redraw()
 
 	func _draw() -> void:
@@ -359,6 +383,11 @@ class Marker extends Node2D:
 	func _draw_portal() -> void:
 		var c := Vector2(0, -16)
 		draw_colored_polygon(_ellipse(c, 13, 18), Color("2a2630"))
+		if not active:
+			# fechado: arco apagado, só umas faíscas
+			draw_colored_polygon(_ellipse(c, 10, 15), Color("141018"))
+			draw_arc(c, 8.0, _t, _t + 0.6, 6, Color(glow, 0.35), 1.0)
+			return
 		draw_colored_polygon(_ellipse(c, 10, 15), Color(glow, 0.55))
 		for k in 3:
 			var r := 9.0 - k * 2.8
@@ -369,6 +398,12 @@ class Marker extends Node2D:
 	## Baú fechado (abrir vem na próxima etapa).
 	func _draw_chest() -> void:
 		draw_colored_polygon(_ellipse(Vector2(1, 1), 10, 4), Color(0, 0, 0, 0.35))
+		if opened:
+			draw_rect(Rect2(-8, -10, 16, 10), Color("4a2e18"))
+			draw_rect(Rect2(-7, -9, 14, 3), Color("1a0e06"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-8, -10), Vector2(8, -10), Vector2(9, -19), Vector2(-7, -19)]), Color("6a4224"))
+			draw_rect(Rect2(-8, -10, 16, 10), Color("2a1808"), false, 1.0)
+			return
 		draw_rect(Rect2(-8, -10, 16, 10), Color("6a4224"))
 		draw_rect(Rect2(-8, -15, 16, 6), Color("8a5a30"))
 		draw_rect(Rect2(-8, -10.5, 16, 1.5), Color("d8b050"))
@@ -383,42 +418,50 @@ class Marker extends Node2D:
 		return pts
 
 
-## O chefe parado na sala dele (a luta vem na próxima etapa): pose de guarda,
-## "respirando", com o nome em cima.
-class BossFigure extends Node2D:
-	var tile := Vector2i.ZERO
-	var title := ""
-	var sheet_path := ""
-	var _sheet: CharacterSheet
-	var _t := 0.0
 
-	func _ready() -> void:
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		position = Game.tile_to_world(tile)
-		if ResourceLoader.exists(sheet_path + ".png"):
-			_sheet = CharacterSheet.get_cached(sheet_path)
 
-	func _process(delta: float) -> void:
-		_t += delta
-		visible = Game.chunks.reveal_all or Game.is_revealed(tile)
-		queue_redraw()
+## Dentro da masmorra: baús perto, saídas, chefe (renasce) e portal.
+func _update_inside(delta: float) -> void:
+	_near = {}
+	var boss_dead := DungeonState.boss_dead(_inside_id)
+	if _portal:
+		_portal.active = boss_dead
+	# Chefe renasceu (passou o tempo) e eu não estou com um: cria de novo.
+	_boss_check -= delta
+	if _boss_check <= 0.0:
+		_boss_check = 1.0
+		if not boss_dead and (_boss == null or not is_instance_valid(_boss)):
+			_spawn_boss()
+	_near_exit = false
+	for e in _exits:
+		if state.grid_pos.distance_to(e) <= CommandProcessor.EXIT_REACH:
+			_near_exit = true
+	if boss_dead and _portal and state.grid_pos.distance_to(Vector2(_portal.tile)) <= CommandProcessor.EXIT_REACH:
+		_near_exit = true
+	_near_chest = -1
+	for i in _chests.size():
+		var c: Marker = _chests[i]
+		c.opened = DungeonState.chest_opened(_inside_id, i)
+		if not c.opened and state.grid_pos.distance_to(Vector2(c.tile)) <= 2.0:
+			_near_chest = i
+	_hint_panel.visible = (_near_exit or _near_chest >= 0) and not Game.ui_blocking
+	if _hint_panel.visible:
+		_hint.text = "E: abrir o baú" if _near_chest >= 0 else ("E: portal de volta" if boss_dead and _portal and state.grid_pos.distance_to(Vector2(_portal.tile)) <= CommandProcessor.EXIT_REACH else "E: sair da masmorra")
+		_hint_panel.reset_size()
 
-	func _draw() -> void:
-		var pts := PackedVector2Array()
-		for i in 20:
-			var a := TAU * i / 20.0
-			pts.append(Vector2(cos(a) * 16.0, sin(a) * 6.0))
-		draw_colored_polygon(pts, Color(0, 0, 0, 0.4))
-		var breathe := 1.0 + sin(_t * 2.0) * 0.015
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, breathe))
-		if _sheet:
-			_sheet.draw_frame(self, 0, 3) # olhando para baixo, em guarda
-		else:
-			draw_rect(Rect2(-10, -40, 20, 40), Color("6a4a8a"))
-		draw_set_transform(Vector2.ZERO)
-		var font := ThemeDB.fallback_font
-		var h := (_sheet.frame_h / float(_sheet.detail)) if _sheet else 40.0
-		var size := 9
-		var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		draw_string_outline(font, Vector2(-w / 2.0, -h - 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, Color(0, 0, 0, 0.85))
-		draw_string(font, Vector2(-w / 2.0, -h - 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f0c060"))
+
+func _spawn_boss() -> void:
+	if _dungeon.is_empty() or DungeonState.boss_dead(_dungeon["id"]):
+		return
+	var lay := DungeonLayouts.get_layout(_dungeon["theme"])
+	var info := DungeonLayouts.theme_info(_dungeon["theme"])
+	_boss = Boss.new()
+	_boss.setup_boss(_dungeon, info, DungeonSites.to_world(_dungeon, lay.boss))
+	_add_inside(_boss)
+
+
+## Chefe que está lutando agora (para a barra de vida do HUD).
+func active_boss() -> Boss:
+	if _boss and is_instance_valid(_boss) and _boss.awake and not _boss.is_dead():
+		return _boss
+	return null

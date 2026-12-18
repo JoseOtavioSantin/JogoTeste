@@ -90,7 +90,7 @@ func _local_input(delta: float) -> void:
 		_charge = 0.0
 		return
 	_aim = _mouse_dir()
-	var info: Dictionary = Defs.WEAPON_INFO[w]
+	var info: Dictionary = Defs.weapon_stats(w)
 
 	# Ataque principal (segurar = repete quando o tempo de recarga acaba).
 	var mining_here := player.can_mine_hover # jazida ao alcance: o clique minera
@@ -148,11 +148,13 @@ func _attack(w: int, a: Dictionary) -> void:
 		var half := deg_to_rad(a["arc"]) / 2.0
 		for c in _creatures():
 			var to: Vector2 = c.grid_pos - player.state.grid_pos
-			if to.length() <= range_t + 0.3 and absf(_aim.angle_to(to)) <= half:
+			if to.length() <= range_t + 0.3 + c.hit_radius() and (absf(_aim.angle_to(to)) <= half or to.length() < c.hit_radius() + 0.5):
 				c.take_hit(a["damage"], player.state.grid_pos, a["knock"], player.state)
-		var col := Color("e8ecf4") if w == Defs.Item.ESPADA else Color("d8b080")
+		var base := Defs.weapon_base(w)
+		var col: Color = Defs.ITEM_INFO[w].get("tint", Color("e8ecf4") if base in [Defs.Item.ESPADA, Defs.Item.LANCA, Defs.Item.ADAGAS] else Color("d8b080"))
 		CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, col,
 			range_t * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(a["arc"]))
+		Sfx.play_at("swing", player.position, 0.0, 1.25 if Defs.weapon_base(w) == Defs.Item.ADAGAS else (0.8 if Defs.weapon_base(w) == Defs.Item.MACHADO else 1.0))
 	else:
 		var p := Projectile.new()
 		p.grid_pos = player.state.grid_pos + _aim * 0.4
@@ -163,11 +165,14 @@ func _attack(w: int, a: Dictionary) -> void:
 		p.knock = a["knock"]
 		p.area = a.get("area", 0.0)
 		p.owner_state = player.state
-		if w == Defs.Item.CAJADO:
+		if Defs.weapon_base(w) == Defs.Item.CAJADO:
+			Sfx.play_at("magic", player.position)
 			p.kind = Projectile.Kind.ORB
-			p.color = Color("b07ae8")
+			p.color = Defs.ITEM_INFO[w].get("tint", Color("b07ae8"))
 		else:
-			p.color = Color("e05a4a")
+			p.color = Defs.ITEM_INFO[w].get("tint", Color("e05a4a"))
+			p.bolt = Defs.weapon_base(w) == Defs.Item.BESTA
+			Sfx.play_at("bow", player.position, 0.0, 0.8 if p.bolt else 1.0)
 		player.get_parent().add_child(p)
 
 
@@ -186,6 +191,7 @@ func _fire_charged(sp: Dictionary) -> void:
 	p.color = Color("f0c860")
 	p.owner_state = player.state
 	player.get_parent().add_child(p)
+	Sfx.play_at("bow", player.position, 0.0, 0.7)
 
 
 func _special(sp: Dictionary) -> void:
@@ -202,6 +208,7 @@ func _special(sp: Dictionary) -> void:
 			_dash_left = sp["dist"]
 			_dash_dir = _aim
 			_dash_hit.clear()
+			Sfx.play_at("dash", player.position)
 			player._facing = BuildingRenderer.iso(_aim)
 		"frost":
 			for c in _creatures():
@@ -209,12 +216,48 @@ func _special(sp: Dictionary) -> void:
 					c.take_hit(sp["damage"], here, 0.3, player.state)
 					c.slow(sp["slow_time"])
 			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), sp["radius"] * Defs.TILE_W * 0.5)
+			Sfx.play_at("frost", player.position)
 		"slam":
 			for c in _creatures():
 				if c.grid_pos.distance_to(here) <= sp["radius"]:
 					c.take_hit(sp["damage"], here, 0.8, player.state)
 					c.stun(sp["stun_time"])
 			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), sp["radius"] * Defs.TILE_W * 0.5)
+			Sfx.play_at("slam", player.position)
+			Game.shake(5.0)
+		"spin":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= sp["radius"]:
+					c.take_hit(sp["damage"], here, 0.7, player.state)
+			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, Color("e8ecf4"),
+				sp["radius"] * Defs.TILE_W * 0.55, 0.0, TAU)
+			Sfx.play_at("swing", player.position, 0.0, 0.8)
+		"poison":
+			var half := deg_to_rad(sp["arc"]) / 2.0
+			for c in _creatures():
+				var to: Vector2 = c.grid_pos - here
+				if to.length() <= sp["range"] + 0.3 and absf(_aim.angle_to(to)) <= half:
+					c.take_hit(sp["damage"], here, 0.2, player.state)
+					c.poison(sp["poison_dps"], sp["poison_time"], player.state)
+			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, Color("8ad84a"),
+				sp["range"] * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(sp["arc"]))
+			Sfx.play_at("swing", player.position, 0.0, 1.3)
+		"volley":
+			var n: int = sp["count"]
+			for i in n:
+				var a := deg_to_rad(lerpf(-sp["spread"] / 2.0, sp["spread"] / 2.0, i / float(maxi(n - 1, 1))))
+				var p := Projectile.new()
+				p.grid_pos = here + _aim * 0.4
+				p.dir = _aim.rotated(a)
+				p.speed = sp["speed"]
+				p.max_range = sp["range"]
+				p.damage = sp["damage"]
+				p.knock = 0.3
+				p.bolt = true
+				p.color = Defs.ITEM_INFO[weapon()].get("tint", Color("e0c080"))
+				p.owner_state = player.state
+				player.get_parent().add_child(p)
+			Sfx.play_at("bow", player.position, 0.0, 0.8)
 
 
 func _do_dash(delta: float) -> void:
@@ -224,7 +267,7 @@ func _do_dash(delta: float) -> void:
 	_dash_left -= step
 	if player.state.grid_pos.distance_squared_to(before) < 0.0001:
 		_dash_left = 0.0 # bateu em algo
-	var sp: Dictionary = Defs.WEAPON_INFO[Defs.Item.ESPADA]["special"]
+	var sp: Dictionary = Defs.weapon_stats(weapon()).get("special", {"damage": 10})
 	for c in _creatures():
 		if not _dash_hit.has(c) and c.grid_pos.distance_to(player.state.grid_pos) <= 1.0:
 			c.take_hit(sp["damage"], player.state.grid_pos, 0.6, player.state)
@@ -250,8 +293,11 @@ func _say(text: String, col: Color) -> void:
 
 ## Um bicho acertou o jogador. Devolve false se estava invencível.
 func hurt(amount: int, from: Vector2) -> bool:
-	if _invuln > 0.0 or is_dashing():
+	if _invuln > 0.0 or is_dashing() or player.is_rolling():
 		return false
+	amount = maxi(1, int(round(amount * (1.0 - player.state.defense()))))
+	Sfx.play_at("hurt", player.position)
+	Game.shake(3.0)
 	_invuln = HURT_INVULN
 	_flash = 1.0
 	CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.NUMBER, Color("ff6a5a"), 0, 0, 0, "-%d" % amount)
@@ -264,10 +310,23 @@ func hurt(amount: int, from: Vector2) -> bool:
 	return true
 
 
-## Vida zerou: volta ao acampamento com a vida cheia.
-## (Deixar os itens no lugar da morte vem numa próxima etapa.)
+## Vida zerou: tudo o que estava na mochila cai numa sacola no lugar da
+## morte (o que está vestido fica) e o jogador volta para casa com a vida cheia.
 func _respawn() -> void:
 	var st := player.state
+	var bag := {}
+	for i in PlayerState.INV_SIZE:
+		if st.slot_item[i] != Defs.Item.NONE and st.slot_count[i] > 0:
+			bag[st.slot_item[i]] = bag.get(st.slot_item[i], 0) + st.slot_count[i]
+			st.slot_item[i] = Defs.Item.NONE
+			st.slot_count[i] = 0
+	if not bag.is_empty() and not Game.creative:
+		Drops.spawn(st.grid_pos, bag, "bag")
+		st.inventory_changed.emit()
+	elif Game.creative:
+		for item in bag:
+			st.add_item(item, bag[item])
+	Sfx.play("death")
 	st.grid_pos = Vector2(st.home_tile)
 	st.dungeon_id = "" # morreu na masmorra: volta lá para cima
 	st.height_level = 0
@@ -278,7 +337,7 @@ func _respawn() -> void:
 	_dash_left = 0.0
 	player._height_visual = 0.0
 	player._update_position()
-	_say("Você desmaiou e voltou ao acampamento", Color("ffd27a"))
+	Game.notify("Você desmaiou! Sua sacola ficou onde caiu." if not bag.is_empty() and not Game.creative else "Você desmaiou e voltou para casa.", Color("ffd27a"))
 
 
 # ===========================================================================
@@ -311,7 +370,7 @@ func _draw() -> void:
 		dir = s.rotated(lerpf(-1.1, 1.1, _swing) * side)
 	elif not _charging:
 		# parada: arma baixada ao lado do corpo, apontando para a frente
-		match w:
+		match Defs.weapon_base(w):
 			Defs.Item.CAJADO, Defs.Item.MACHADO:
 				dir = Vector2(side * 0.25, -1).normalized() # em pé, cabeça para cima
 				hand = Vector2(side * 8.0, -4)
@@ -344,15 +403,15 @@ const HOLD := {
 func _draw_art(w: int, hand: Vector2, dir: Vector2, aim_s: Vector2, back := false) -> bool:
 	var sh := UiStyle.item_sheet()
 	var frame: int = Defs.ITEM_INFO[w].get("art", -1)
-	if sh == null or frame < 0 or not HOLD.has(w):
+	if sh == null or frame < 0 or not HOLD.has(Defs.weapon_base(w)):
 		return false
-	var hold: Dictionary = HOLD[w]
+	var hold: Dictionary = HOLD[Defs.weapon_base(w)]
 	var fw := float(sh.frame_w)
 	var fh := float(sh.frame_h)
 	var size: Vector2 = Vector2(fw, fh) / float(sh.detail) * float(hold["scale"])
 	# O eixo da arte aponta para (1, -1): gira para apontar em "dir".
 	var rot := dir.angle() + PI / 4.0
-	if w == Defs.Item.ARCO and not back:
+	if Defs.weapon_base(w) == Defs.Item.ARCO and not back:
 		# Arco fica atravessado em relação à mira.
 		var bow_dir := aim_s if (_charging or _swing < 1.0) else dir
 		rot = bow_dir.angle() + PI / 4.0 - PI / 2.0
@@ -365,7 +424,25 @@ func _draw_art(w: int, hand: Vector2, dir: Vector2, aim_s: Vector2, back := fals
 
 
 func _draw_code_weapon(w: int, hand: Vector2, dir: Vector2, s: Vector2) -> void:
-	match w:
+	match Defs.weapon_base(w):
+		Defs.Item.LANCA:
+			draw_line(hand - dir * 6.0, hand + dir * 16.0, Color("7a5232"), 1.8)
+			var tip := hand + dir * 16.0
+			draw_colored_polygon(PackedVector2Array([tip + dir * 5.0, tip + dir.orthogonal() * 2.0, tip - dir.orthogonal() * 2.0]), Color("d8dce4"))
+			draw_line(tip - dir * 1.0 + dir.orthogonal() * 2.5, tip - dir * 1.0 - dir.orthogonal() * 2.5, Color("b03a2a"), 1.2)
+		Defs.Item.ADAGAS:
+			for k in [-1.0, 1.0]:
+				var h2 := hand + Vector2(k * 3.0 - 3.0, k * 1.5)
+				var d2 := dir.rotated(k * 0.25)
+				draw_line(h2, h2 + d2 * 2.5, Color("4a3020"), 2.0)
+				draw_line(h2 + d2 * 2.5, h2 + d2 * 8.0, Color("e0e4ec"), 1.6)
+		Defs.Item.BESTA:
+			var bd := s if _swing < 1.0 else dir
+			var c := hand + bd * 3.0
+			draw_line(c - bd * 6.0, c + bd * 6.0, Color("6b4428"), 2.2)
+			draw_line(c + bd * 4.0 + bd.orthogonal() * 6.0, c + bd * 4.0 - bd.orthogonal() * 6.0, Color("5a5a62"), 1.6)
+			draw_line(c + bd * 4.0 + bd.orthogonal() * 6.0, c - bd * 1.0, Color("e8e0d0"), 0.7)
+			draw_line(c + bd * 4.0 - bd.orthogonal() * 6.0, c - bd * 1.0, Color("e8e0d0"), 0.7)
 		Defs.Item.ESPADA:
 			draw_line(hand, hand + dir * 3.0, Color("6b4428"), 2.0)
 			draw_line(hand + dir * 3.0 + dir.orthogonal() * 2.5, hand + dir * 3.0 - dir.orthogonal() * 2.5, Color("c9a040"), 1.5)
@@ -403,14 +480,14 @@ func _start_anim() -> void:
 	var w := weapon()
 	var cd := 0.4
 	if w != Defs.Item.NONE:
-		cd = Defs.WEAPON_INFO[w]["attack"]["cooldown"]
+		cd = Defs.weapon_stats(w)["attack"]["cooldown"]
 	_anim_time = clampf(cd * 0.8, 0.25, 0.5)
 	_anim = 0.0
 
 
 ## Sprite sheet do corpo atacando, se estiver atacando agora (senão null).
 func attack_sheet() -> CharacterSheet:
-	var w := weapon()
+	var w := _anim_weapon()
 	if not ATTACK_ANIM.has(w):
 		return null
 	if _anim >= 1.0 and not _charging and not is_dashing():
@@ -446,7 +523,7 @@ const HOLD_FRAME := {
 ## Folha do corpo segurando a arma: andando usa "explorador_andar_<arma>" (se
 ## existir); parado usa um quadro da animação de ataque. null = sem pose.
 func hold_sheet(moving: bool) -> CharacterSheet:
-	var w := weapon()
+	var w := _anim_weapon()
 	if not ATTACK_ANIM.has(w) or player.is_mining:
 		return null
 	if moving:
@@ -458,7 +535,7 @@ func hold_sheet(moving: bool) -> CharacterSheet:
 
 
 func hold_col() -> int:
-	return HOLD_FRAME.get(weapon(), 0)
+	return HOLD_FRAME.get(_anim_weapon(), 0)
 
 
 ## Andando, sem atacar e sem arte de "andar com a arma": a arma vai nas costas.
@@ -469,7 +546,13 @@ func on_back() -> bool:
 
 ## Existe a arte "explorador_andar_<arma>" para a arma atual?
 func has_walk_art() -> bool:
-	var w := weapon()
+	var w := _anim_weapon()
 	if not ATTACK_ANIM.has(w):
 		return false
 	return ResourceLoader.exists(CharacterSheet.DEFAULT_PATH + "_andar_" + ATTACK_ANIM[w].trim_prefix("atk_") + ".png")
+
+
+## Tipo da arma para as animações do corpo (níveis 2/3 usam a da básica).
+## Lança, adagas e besta ainda não têm arte: ficam desenhadas em código.
+func _anim_weapon() -> int:
+	return Defs.weapon_base(weapon())

@@ -22,6 +22,10 @@ var area := 0.0
 var pierce := false
 var color := Color.WHITE
 var owner_state: PlayerState
+## Tiro de inimigo: acerta jogadores (não bichos).
+var hostile := false
+## Virote de besta (mais grosso).
+var bolt := false
 
 var _travel := 0.0
 var _hit: Array[Creature] = []
@@ -43,11 +47,23 @@ func _physics_process(delta: float) -> void:
 		if Game.chunks.get_walk_level(Vector2i(grid_pos.round())) != 0:
 			_finish()
 			return
+		if hostile:
+			for n in get_tree().get_nodes_in_group("players"):
+				var pl := n as Player
+				if pl and pl.state.grid_pos.distance_to(grid_pos) <= HIT_RADIUS * 0.9:
+					if area <= 0.0:
+						pl.combat.hurt(damage, grid_pos - dir)
+					_finish()
+					return
+			if _travel >= max_range:
+				_finish()
+				return
+			continue
 		for c in get_tree().get_nodes_in_group("creatures"):
 			var cr := c as Creature
 			if cr == null or cr.is_dead() or _hit.has(cr):
 				continue
-			if cr.grid_pos.distance_to(grid_pos) <= HIT_RADIUS:
+			if cr.grid_pos.distance_to(grid_pos) <= HIT_RADIUS + cr.hit_radius():
 				if area > 0.0:
 					_finish()
 					return
@@ -66,6 +82,14 @@ func _physics_process(delta: float) -> void:
 ## Fim do voo: o orbe explode; a flecha só some.
 func _finish() -> void:
 	if area > 0.0:
+		if hostile:
+			for n in get_tree().get_nodes_in_group("players"):
+				var pl := n as Player
+				if pl and pl.state.grid_pos.distance_to(grid_pos) <= area:
+					pl.combat.hurt(damage, grid_pos)
+			CombatFx.spawn(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -6), CombatFx.Kind.BURST, color, area * Defs.TILE_W * 0.5)
+			queue_free()
+			return
 		for c in get_tree().get_nodes_in_group("creatures"):
 			var cr := c as Creature
 			if cr and not cr.is_dead() and cr.grid_pos.distance_to(grid_pos) <= area:
@@ -81,7 +105,7 @@ func _draw() -> void:
 		Kind.ARROW:
 			var tail := lift - s * 9.0
 			var tip := lift + s * 4.0
-			draw_line(tail, tip, Color("6b4428"), 1.6)
+			draw_line(tail, tip, Color("6b4428"), (2.4 if bolt else 1.6))
 			draw_line(tip, tip - s * 3.0 + s.orthogonal() * 1.8, Color("d8dce4"), 1.4)
 			draw_line(tip, tip - s * 3.0 - s.orthogonal() * 1.8, Color("d8dce4"), 1.4)
 			draw_line(tail, tail - s * 2.0 + s.orthogonal() * 2.0, color, 1.2)

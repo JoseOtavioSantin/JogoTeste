@@ -91,7 +91,21 @@ const GROUND_INFO := {
 }
 
 # --- Itens (o que vai para inventários, esteiras e máquinas) ---------------
-enum Item { NONE, MINERIO_FERRO, MINERIO_COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO, ESPADA, ARCO, CAJADO, MACHADO }
+enum Item { NONE, MINERIO_FERRO, MINERIO_COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO, ESPADA, ARCO, CAJADO, MACHADO,
+	# materiais processados e drops
+	BARRA_FERRO, BARRA_COBRE, LIGA_VIVA, ESSENCIA, OSSO,
+	# consumíveis
+	POCAO_VIDA, POCAO_MANA,
+	# armas melhores (mesmo jeito de atacar, mais dano)
+	ESPADA_2, ARCO_2, CAJADO_2, MACHADO_2, ESPADA_3, ARCO_3, CAJADO_3, MACHADO_3,
+	# armas novas
+	LANCA, ADAGAS, BESTA,
+	# armaduras e acessórios
+	ARMADURA_1, ARMADURA_2, ARMADURA_3, ANEL_VIDA, AMULETO_MANA, BOTAS_VENTO,
+	# troféus dos chefes
+	COROA_REI, NUCLEO_GOLEM, CORACAO_ENT, PELE_YETI, CHIFRE_DEMONIO, FILACTERIO,
+	# itens das construções novas
+	MUNICAO, CAMA }
 
 # --- Minérios (desenhados por cima do chão) --------------------------------
 enum Ore { NONE, FERRO, COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO }
@@ -131,6 +145,76 @@ const ITEM_INFO := {
 		"desc": "Orbe mágico que explode (gasta mana). Especial: anel de gelo que deixa lento."},
 	Item.MACHADO: {"name": "Machado pesado", "color": Color("9a8a7a"), "stack": 1, "equip": "arma", "art": 3,
 		"desc": "Pancada lenta e forte que empurra. Especial: golpe no chão que atordoa."},
+	# --- materiais ---
+	Item.BARRA_FERRO: {"name": "Barra de ferro", "color": Color("d4d8de"), "stack": 100,
+		"desc": "Ferro derretido na fornalha. Base das armas e armaduras."},
+	Item.BARRA_COBRE: {"name": "Barra de cobre", "color": Color("e8955a"), "stack": 100,
+		"desc": "Cobre derretido na fornalha. Usado em máquinas."},
+	Item.LIGA_VIVA: {"name": "Liga viva", "color": Color("6ae0c0"), "stack": 50,
+		"desc": "Metal vivo fundido com cristal pulsante. O melhor material que existe."},
+	Item.ESSENCIA: {"name": "Essência sombria", "color": Color("9a6ad8"), "stack": 100,
+		"desc": "Resto das criaturas das masmorras. Usada em poções e encantamentos."},
+	Item.OSSO: {"name": "Osso", "color": Color("e8e0c8"), "stack": 100,
+		"desc": "Dos bichos e esqueletos. Vira cola e reforço de equipamento."},
+	# --- consumíveis (botão direito ou F com o item na mão) ---
+	Item.POCAO_VIDA: {"name": "Poção de vida", "color": Color("e04a5a"), "stack": 10, "use": {"hp": 50},
+		"desc": "Recupera 50 de vida. Use com F (com a poção na mão)."},
+	Item.POCAO_MANA: {"name": "Poção de mana", "color": Color("4a7ae0"), "stack": 10, "use": {"mana": 40},
+		"desc": "Recupera 40 de mana. Use com F (com a poção na mão)."},
+	# --- armas de nível 2 e 3 ("weapon" = como ataca; "power" = multiplica o dano) ---
+	Item.ESPADA_2: {"name": "Espada de aço", "color": Color("e0e4ec"), "stack": 1, "equip": "arma", "art": 0, "weapon": Item.ESPADA, "power": 1.6,
+		"desc": "Espada forjada com barras de ferro. +60% de dano."},
+	Item.ARCO_2: {"name": "Arco reforçado", "color": Color("c08a4a"), "stack": 1, "equip": "arma", "art": 1, "weapon": Item.ARCO, "power": 1.6,
+		"desc": "Arco com reforço de metal. +60% de dano."},
+	Item.CAJADO_2: {"name": "Cajado rúnico", "color": Color("c08af0"), "stack": 1, "equip": "arma", "art": 2, "weapon": Item.CAJADO, "power": 1.6,
+		"desc": "Runas de essência aumentam o poder. +60% de dano."},
+	Item.MACHADO_2: {"name": "Machado de aço", "color": Color("b8a898"), "stack": 1, "equip": "arma", "art": 3, "weapon": Item.MACHADO, "power": 1.6,
+		"desc": "Lâmina de aço. +60% de dano."},
+	Item.ESPADA_3: {"name": "Espada viva", "color": Color("6ae0c0"), "stack": 1, "equip": "arma", "art": 0, "weapon": Item.ESPADA, "power": 2.5, "tint": Color("7af0d0"),
+		"desc": "Lâmina de liga viva. +150% de dano."},
+	Item.ARCO_3: {"name": "Arco vivo", "color": Color("6ae0c0"), "stack": 1, "equip": "arma", "art": 1, "weapon": Item.ARCO, "power": 2.5, "tint": Color("7af0d0"),
+		"desc": "Arco de liga viva. +150% de dano."},
+	Item.CAJADO_3: {"name": "Cajado do lich", "color": Color("d07aff"), "stack": 1, "equip": "arma", "art": 2, "weapon": Item.CAJADO, "power": 2.5, "tint": Color("e09aff"),
+		"desc": "Cajado com o filactério do Lich. +150% de dano."},
+	Item.MACHADO_3: {"name": "Machado infernal", "color": Color("ff7a3a"), "stack": 1, "equip": "arma", "art": 3, "weapon": Item.MACHADO, "power": 2.5, "tint": Color("ff9a5a"),
+		"desc": "Forjado com o chifre do Demônio. +150% de dano."},
+	# --- armas novas ---
+	Item.LANCA: {"name": "Lança", "color": Color("c8b890"), "stack": 1, "equip": "arma",
+		"desc": "Estocada longa e estreita. Especial: giro que acerta tudo em volta."},
+	Item.ADAGAS: {"name": "Adagas gêmeas", "color": Color("d8dce8"), "stack": 1, "equip": "arma",
+		"desc": "Golpes muito rápidos de perto. Especial: corte venenoso."},
+	Item.BESTA: {"name": "Besta", "color": Color("8a6a4a"), "stack": 1, "equip": "arma",
+		"desc": "Virote lento e forte. Especial: rajada de 5 virotes em leque."},
+	# --- armaduras ("defense": % de dano a menos) e acessórios ---
+	Item.ARMADURA_1: {"name": "Armadura de couro e osso", "color": Color("a88a5a"), "stack": 1, "equip": "armadura", "defense": 0.12,
+		"desc": "Reduz 12% do dano recebido."},
+	Item.ARMADURA_2: {"name": "Armadura de aço", "color": Color("c8ccd4"), "stack": 1, "equip": "armadura", "defense": 0.25,
+		"desc": "Reduz 25% do dano recebido."},
+	Item.ARMADURA_3: {"name": "Armadura viva", "color": Color("6ae0c0"), "stack": 1, "equip": "armadura", "defense": 0.4, "regen": 1.0,
+		"desc": "Reduz 40% do dano e regenera 1 de vida por segundo."},
+	Item.ANEL_VIDA: {"name": "Anel da vida", "color": Color("e05a6a"), "stack": 1, "equip": "acessorio", "max_hp": 50,
+		"desc": "+50 de vida máxima."},
+	Item.AMULETO_MANA: {"name": "Amuleto arcano", "color": Color("6a8ae8"), "stack": 1, "equip": "acessorio", "max_mana": 50, "mana_regen": 3.0,
+		"desc": "+50 de mana máxima e regenera mana mais rápido."},
+	Item.BOTAS_VENTO: {"name": "Botas do vento", "color": Color("8ad8c8"), "stack": 1, "equip": "acessorio", "speed": 0.25,
+		"desc": "Anda 25% mais rápido."},
+	# --- troféus dos chefes ---
+	Item.COROA_REI: {"name": "Coroa do Rei Esqueleto", "color": Color("e8c040"), "stack": 10,
+		"desc": "Troféu da Cripta Antiga. Usado nas melhores receitas."},
+	Item.NUCLEO_GOLEM: {"name": "Núcleo do Golem", "color": Color("b06af0"), "stack": 10,
+		"desc": "Troféu da Mina de Cristal."},
+	Item.CORACAO_ENT: {"name": "Coração do Ent", "color": Color("6ab04a"), "stack": 10,
+		"desc": "Troféu do Templo Esquecido."},
+	Item.PELE_YETI: {"name": "Pele do Yeti", "color": Color("e0f0ff"), "stack": 10,
+		"desc": "Troféu da Caverna Congelada."},
+	Item.CHIFRE_DEMONIO: {"name": "Chifre do Demônio", "color": Color("e0502a"), "stack": 10,
+		"desc": "Troféu da Forja Infernal."},
+	Item.FILACTERIO: {"name": "Filactério do Lich", "color": Color("9a4ae0"), "stack": 10,
+		"desc": "Troféu do Castelo Sombrio."},
+	Item.MUNICAO: {"name": "Munição", "color": Color("b8a070"), "stack": 200,
+		"desc": "Para as torretas. Feita na bancada com barras de ferro."},
+	Item.CAMA: {"name": "Saco de dormir", "color": Color("8a5a4a"), "stack": 5,
+		"desc": "Coloque no chão (F) para virar sua nova 'casa': é onde você renasce."},
 }
 
 ## Slots de equipamento do personagem (ordem em que aparecem no menu).
@@ -264,15 +348,52 @@ func item_equip_slot(id: int) -> String:
 # "hostile": persegue o jogador dentro de "aggro" tiles (o combate vem depois);
 # os pacíficos fogem quando o jogador chega a menos de "flee" tiles.
 # "height": altura aproximada em pixels do mundo (o personagem tem 28).
-enum Creature { NONE, LEBRE, JAVALI, ARANHA, BESOURO, SAPO }
+enum Creature { NONE, LEBRE, JAVALI, ARANHA, BESOURO, SAPO,
+	# masmorras (só nascem no chão do tema; "shape" = desenho provisório)
+	ESQUELETO, ESQUELETO_ARQUEIRO, MORCEGO, GOLEM_PEDRA, SLIME_CRISTAL, PLANTA, ESPIRITO,
+	LOBO_GELO, ELEMENTAL_GELO, DIABRETE, CAO_INFERNAL, CAVALEIRO, ESPECTRO }
 
 const CREATURE_INFO := {
-	Creature.LEBRE: {"name": "Lebre-folha", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_GRAMA, Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA], "weight": 3.0, "pack": Vector2i(1, 3), "hostile": false, "hp": 10, "speed": 1.6, "run_speed": 4.2, "xp": 4, "flee": 4.5, "height": 14, "sprite": "lebre", "color": Color("a8875a")},
-	Creature.JAVALI: {"name": "Javali-de-pedra", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA, Ground.PLANALTO_GRAMA], "weight": 1.2, "pack": Vector2i(1, 2), "hostile": true, "hp": 40, "speed": 1.2, "run_speed": 3.0, "damage": 9, "attack_cd": 1.2, "xp": 16, "aggro": 6.0, "height": 22, "sprite": "javali", "color": Color("6e5546")},
-	Creature.ARANHA: {"name": "Aranha-de-cristal", "biome": Biome.CAVERNAS, "grounds": [Ground.CAVERNA_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 30, "speed": 1.4, "run_speed": 3.4, "damage": 6, "attack_cd": 0.9, "xp": 12, "aggro": 7.0, "height": 18, "sprite": "aranha", "color": Color("4a3a5e")},
+	Creature.LEBRE: {"name": "Lebre-folha", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_GRAMA, Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA], "weight": 3.0, "pack": Vector2i(1, 3), "hostile": false, "hp": 10, "speed": 1.6, "run_speed": 4.2, "xp": 4, "flee": 4.5, "height": 14, "sprite": "lebre", "color": Color("a8875a"), "drops": {Item.OSSO: [0.3, 1, 1]}},
+	Creature.JAVALI: {"name": "Javali-de-pedra", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA, Ground.PLANALTO_GRAMA], "weight": 1.2, "pack": Vector2i(1, 2), "hostile": true, "hp": 40, "speed": 1.2, "run_speed": 3.0, "damage": 9, "attack_cd": 1.2, "xp": 16, "aggro": 6.0, "height": 22, "sprite": "javali", "color": Color("6e5546"), "drops": {Item.OSSO: [0.6, 1, 2]}},
+	Creature.ARANHA: {"name": "Aranha-de-cristal", "biome": Biome.CAVERNAS, "grounds": [Ground.CAVERNA_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 30, "speed": 1.4, "run_speed": 3.4, "damage": 6, "attack_cd": 0.9, "xp": 12, "aggro": 7.0, "height": 18, "sprite": "aranha", "color": Color("4a3a5e"), "drops": {Item.CRISTAL_PULSANTE: [0.25, 1, 1], Item.ESSENCIA: [0.15, 1, 1]}},
 	Creature.BESOURO: {"name": "Besouro-cogumelo", "biome": Biome.CAVERNAS, "grounds": [Ground.CAVERNA_CHAO], "weight": 1.5, "pack": Vector2i(1, 3), "hostile": false, "hp": 15, "speed": 0.8, "run_speed": 2.2, "xp": 6, "flee": 3.0, "height": 14, "sprite": "besouro", "color": Color("3d5a6e")},
-	Creature.SAPO: {"name": "Sapo-de-lodo", "biome": Biome.PANTANO, "grounds": [Ground.PANTANO_LAMA], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 35, "speed": 1.0, "run_speed": 2.6, "damage": 8, "attack_cd": 1.3, "xp": 13, "aggro": 5.0, "height": 18, "sprite": "sapo", "color": Color("4f6b3a")},
+	Creature.SAPO: {"name": "Sapo-de-lodo", "biome": Biome.PANTANO, "grounds": [Ground.PANTANO_LAMA], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 35, "speed": 1.0, "run_speed": 2.6, "damage": 8, "attack_cd": 1.3, "xp": 13, "aggro": 5.0, "height": 18, "sprite": "sapo", "color": Color("4f6b3a"), "drops": {Item.METAL_VIVO: [0.2, 1, 1], Item.OSSO: [0.3, 1, 1]}},
+	# --- Masmorras ---
+	Creature.ESQUELETO: {"name": "Esqueleto", "biome": Biome.MASMORRA, "grounds": [Ground.CRIPTA_CHAO, Ground.CASTELO_CHAO], "weight": 3.0, "pack": Vector2i(2, 3), "hostile": true, "hp": 34, "speed": 1.3, "run_speed": 2.8, "damage": 8, "attack_cd": 1.1, "xp": 14, "aggro": 7.0, "height": 26, "sprite": "esqueleto", "color": Color("e8e0c8"), "shape": "skeleton",
+		"drops": {Item.OSSO: [0.7, 1, 3], Item.ESSENCIA: [0.35, 1, 2]}},
+	Creature.ESQUELETO_ARQUEIRO: {"name": "Esqueleto arqueiro", "biome": Biome.MASMORRA, "grounds": [Ground.CRIPTA_CHAO, Ground.CASTELO_CHAO], "weight": 1.6, "pack": Vector2i(1, 2), "hostile": true, "hp": 24, "speed": 1.2, "run_speed": 2.4, "damage": 5, "attack_cd": 1.4, "xp": 16, "aggro": 9.0, "height": 26, "sprite": "esqueleto_arqueiro", "color": Color("d8d0b8"), "shape": "skeleton", "bow": true,
+		"ranged": {"range": 8.0, "cooldown": 1.8, "damage": 7, "speed": 9.0, "keep": 3.5, "color": Color("c8b890")},
+		"drops": {Item.OSSO: [0.7, 1, 2], Item.ESSENCIA: [0.4, 1, 2]}},
+	Creature.MORCEGO: {"name": "Morcego das sombras", "biome": Biome.MASMORRA, "grounds": [Ground.CRIPTA_CHAO, Ground.MINA_CHAO, Ground.CASTELO_CHAO], "weight": 1.5, "pack": Vector2i(2, 4), "hostile": true, "hp": 14, "speed": 2.2, "run_speed": 4.6, "damage": 4, "attack_cd": 0.8, "xp": 8, "aggro": 8.0, "height": 14, "sprite": "morcego", "color": Color("4a3a5a"), "shape": "bat", "flying": true,
+		"drops": {Item.ESSENCIA: [0.3, 1, 1]}},
+	Creature.GOLEM_PEDRA: {"name": "Golem de pedra", "biome": Biome.MASMORRA, "grounds": [Ground.MINA_CHAO], "weight": 1.5, "pack": Vector2i(1, 1), "hostile": true, "hp": 90, "speed": 0.8, "run_speed": 1.7, "damage": 16, "attack_cd": 1.8, "xp": 30, "aggro": 6.0, "height": 30, "sprite": "golem_pedra", "color": Color("7a6a8a"), "shape": "golem",
+		"drops": {Item.CRISTAL_PULSANTE: [0.6, 1, 3], Item.MINERIO_FERRO: [0.8, 3, 8], Item.ESSENCIA: [0.4, 1, 2]}},
+	Creature.SLIME_CRISTAL: {"name": "Gosma de cristal", "biome": Biome.MASMORRA, "grounds": [Ground.MINA_CHAO], "weight": 2.5, "pack": Vector2i(2, 3), "hostile": true, "hp": 26, "speed": 1.0, "run_speed": 2.2, "damage": 6, "attack_cd": 1.0, "xp": 12, "aggro": 7.0, "height": 16, "sprite": "slime_cristal", "color": Color("b07ae8"), "shape": "slime",
+		"ranged": {"range": 6.0, "cooldown": 2.4, "damage": 8, "speed": 6.0, "orb": true, "area": 0.9, "color": Color("c98cff")},
+		"drops": {Item.CRISTAL_PULSANTE: [0.4, 1, 2], Item.ESSENCIA: [0.3, 1, 1]}},
+	Creature.PLANTA: {"name": "Planta carnívora", "biome": Biome.MASMORRA, "grounds": [Ground.TEMPLO_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 40, "speed": 0.0, "run_speed": 0.0, "damage": 12, "attack_cd": 1.2, "xp": 18, "aggro": 8.0, "height": 24, "sprite": "planta", "color": Color("4a8a3a"), "shape": "plant",
+		"ranged": {"range": 7.0, "cooldown": 2.0, "damage": 9, "speed": 7.0, "count": 3, "spread": 30.0, "color": Color("9ad84a")},
+		"drops": {Item.ESSENCIA: [0.5, 1, 2], Item.METAL_VIVO: [0.2, 1, 2]}},
+	Creature.ESPIRITO: {"name": "Espírito da floresta", "biome": Biome.MASMORRA, "grounds": [Ground.TEMPLO_CHAO], "weight": 2.5, "pack": Vector2i(2, 3), "hostile": true, "hp": 30, "speed": 1.8, "run_speed": 3.8, "damage": 10, "attack_cd": 1.0, "xp": 16, "aggro": 8.0, "height": 22, "sprite": "espirito", "color": Color("8ae0a0"), "shape": "spirit", "flying": true,
+		"drops": {Item.ESSENCIA: [0.6, 1, 2]}},
+	Creature.LOBO_GELO: {"name": "Lobo de gelo", "biome": Biome.MASMORRA, "grounds": [Ground.GELO_CHAO], "weight": 3.0, "pack": Vector2i(2, 4), "hostile": true, "hp": 44, "speed": 1.6, "run_speed": 4.4, "damage": 12, "attack_cd": 1.0, "xp": 20, "aggro": 9.0, "height": 20, "sprite": "lobo_gelo", "color": Color("c8dcec"), "shape": "wolf",
+		"drops": {Item.OSSO: [0.5, 1, 2], Item.ESSENCIA: [0.4, 1, 2]}},
+	Creature.ELEMENTAL_GELO: {"name": "Elemental de gelo", "biome": Biome.MASMORRA, "grounds": [Ground.GELO_CHAO], "weight": 1.5, "pack": Vector2i(1, 2), "hostile": true, "hp": 50, "speed": 1.0, "run_speed": 2.0, "damage": 10, "attack_cd": 1.4, "xp": 24, "aggro": 9.0, "height": 28, "sprite": "elemental_gelo", "color": Color("8ad0f0"), "shape": "elemental", "flying": true,
+		"ranged": {"range": 8.0, "cooldown": 2.2, "damage": 12, "speed": 6.5, "orb": true, "area": 1.2, "keep": 4.0, "color": Color("aee8ff")},
+		"drops": {Item.CRISTAL_PULSANTE: [0.5, 1, 2], Item.ESSENCIA: [0.5, 1, 2]}},
+	Creature.DIABRETE: {"name": "Diabrete", "biome": Biome.MASMORRA, "grounds": [Ground.FORJA_CHAO], "weight": 2.5, "pack": Vector2i(2, 3), "hostile": true, "hp": 38, "speed": 1.6, "run_speed": 3.4, "damage": 10, "attack_cd": 1.1, "xp": 22, "aggro": 9.0, "height": 20, "sprite": "diabrete", "color": Color("d0502a"), "shape": "imp",
+		"ranged": {"range": 7.5, "cooldown": 1.6, "damage": 11, "speed": 8.0, "orb": true, "area": 0.8, "keep": 3.0, "color": Color("ff8a3a")},
+		"drops": {Item.CARVAO: [0.8, 2, 5], Item.ESSENCIA: [0.5, 1, 2]}},
+	Creature.CAO_INFERNAL: {"name": "Cão infernal", "biome": Biome.MASMORRA, "grounds": [Ground.FORJA_CHAO], "weight": 2.0, "pack": Vector2i(1, 3), "hostile": true, "hp": 60, "speed": 1.6, "run_speed": 4.8, "damage": 16, "attack_cd": 1.0, "xp": 26, "aggro": 9.0, "height": 22, "sprite": "cao_infernal", "color": Color("5a2a22"), "shape": "wolf", "fire": true,
+		"drops": {Item.OSSO: [0.5, 1, 3], Item.ESSENCIA: [0.5, 1, 2]}},
+	Creature.CAVALEIRO: {"name": "Cavaleiro sombrio", "biome": Biome.MASMORRA, "grounds": [Ground.CASTELO_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 110, "speed": 1.1, "run_speed": 2.6, "damage": 22, "attack_cd": 1.5, "xp": 40, "aggro": 8.0, "height": 30, "sprite": "cavaleiro", "color": Color("3a3448"), "shape": "knight",
+		"drops": {Item.BARRA_FERRO: [0.6, 1, 3], Item.ESSENCIA: [0.6, 2, 3]}},
+	Creature.ESPECTRO: {"name": "Espectro", "biome": Biome.MASMORRA, "grounds": [Ground.CASTELO_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 50, "speed": 1.4, "run_speed": 2.8, "damage": 12, "attack_cd": 1.2, "xp": 30, "aggro": 10.0, "height": 26, "sprite": "espectro", "color": Color("9a7ad8"), "shape": "specter", "flying": true,
+		"ranged": {"range": 9.0, "cooldown": 2.0, "damage": 14, "speed": 7.5, "orb": true, "area": 1.0, "keep": 4.5, "color": Color("c08aff")},
+		"drops": {Item.ESSENCIA: [0.8, 2, 3]}},
 }
+
 
 
 ## (Novos tipos sempre no FIM: o número de cada tipo vai em comandos de rede.)
@@ -345,8 +466,41 @@ const WEAPON_INFO := {
 		"attack": {"kind": "melee", "damage": 22, "cooldown": 0.85, "range": 1.6, "arc": 90.0, "knock": 1.1},
 		"special": {"type": "slam", "damage": 15, "cooldown": 5.0, "radius": 2.4, "stun_time": 1.5},
 	},
+	Item.LANCA: {
+		"attack": {"kind": "melee", "damage": 15, "cooldown": 0.55, "range": 2.6, "arc": 40.0, "knock": 0.5},
+		"special": {"type": "spin", "damage": 18, "cooldown": 4.0, "radius": 2.6},
+	},
+	Item.ADAGAS: {
+		"attack": {"kind": "melee", "damage": 7, "cooldown": 0.22, "range": 1.4, "arc": 100.0, "knock": 0.1},
+		"special": {"type": "poison", "damage": 8, "cooldown": 5.0, "range": 1.8, "arc": 140.0, "poison_dps": 6.0, "poison_time": 4.0},
+	},
+	Item.BESTA: {
+		"attack": {"kind": "shot", "damage": 24, "cooldown": 1.1, "range": 13.0, "speed": 20.0, "knock": 0.5},
+		"special": {"type": "volley", "damage": 14, "cooldown": 4.5, "count": 5, "spread": 50.0, "range": 11.0, "speed": 18.0},
+	},
 }
 
 
 func is_weapon(item: int) -> bool:
-	return WEAPON_INFO.has(item)
+	return WEAPON_INFO.has(weapon_base(item))
+
+
+## Como a arma ataca: armas de nível 2/3 atacam igual à básica ("weapon").
+func weapon_base(item: int) -> int:
+	if WEAPON_INFO.has(item):
+		return item
+	return ITEM_INFO.get(item, {}).get("weapon", Item.NONE)
+
+
+## Ataque/especial da arma com o dano já multiplicado pelo nível ("power").
+func weapon_stats(item: int) -> Dictionary:
+	var base := weapon_base(item)
+	if base == Item.NONE:
+		return {}
+	var power: float = ITEM_INFO.get(item, {}).get("power", 1.0)
+	var out: Dictionary = WEAPON_INFO[base].duplicate(true)
+	if power != 1.0:
+		for part in ["attack", "special"]:
+			if out[part].has("damage"):
+				out[part]["damage"] = int(round(out[part]["damage"] * power))
+	return out

@@ -7,6 +7,7 @@ extends Camera2D
 @export var max_zoom := 4.0
 
 var target: Node2D
+var _trauma := 0.0 ## tremor da tela (golpes fortes), some sozinho
 
 
 func _ready() -> void:
@@ -16,9 +17,14 @@ func _ready() -> void:
 	if target:
 		global_position = _target_pos()
 		reset_smoothing()
+	Game.shake_requested.connect(func(amount: float) -> void:
+		if Settings.get_value("tremor_tela"):
+			_trauma = minf(_trauma + amount, 12.0))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_trauma = maxf(_trauma - delta * 30.0, 0.0)
+	offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _trauma if _trauma > 0.0 else Vector2.ZERO
 	if target:
 		var p := _target_pos()
 		var jump := global_position.distance_to(p) > 600.0

@@ -52,13 +52,28 @@ var _knock := Vector2.ZERO ## empurrão pendente (tiles, na grade)
 var _attack_t := 0.0 ## tempo até poder morder de novo
 var _lunge := 0.0 ## animação do bote
 
+## Nível (masmorras mais longe = bichos mais fortes).
+const LEVEL_HP := 0.45 ## +45% de vida por nível
+const LEVEL_DMG := 0.3 ## +30% de dano por nível
+var level := 1
+var max_hp := 1
+## Veneno (adagas): dano por segundo até acabar o tempo.
+var _poison_dps := 0.0
+var _poison_t := 0.0
+var _poison_acc := 0.0
+var _poison_by: PlayerState
+## Quem morreu chama isto (o spawner das masmorras anota para não renascer logo).
+var on_death: Callable
 
-func setup(p_type: int, tile: Vector2i, seed_value: int) -> void:
+
+func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
 	type = p_type
 	info = Defs.CREATURE_INFO[type]
 	grid_pos = Vector2(tile)
 	home = grid_pos
-	hp = info["hp"]
+	level = p_level
+	max_hp = int(round(info["hp"] * (1.0 + LEVEL_HP * (level - 1))))
+	hp = max_hp
 	_rng.seed = seed_value
 	_timer = _rng.randf_range(0.0, 3.0)
 	_walk_time = _rng.randf() * 10.0
@@ -82,17 +97,25 @@ func is_dead() -> bool:
 func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> void:
 	if _dead:
 		return
+	if attacker:
+		dmg = maxi(1, int(round(dmg * attacker.damage_mult())))
 	hp -= dmg
 	_flash = 1.0
+	Sfx.play_at("hit", position)
 	_show_hp = 3.0
 	var away := grid_pos - from
 	if away.length_squared() > 0.0001:
 		_knock += away.normalized() * knock
-	CombatFx.spawn(get_parent(), position, CombatFx.Kind.NUMBER, Color("fff2d8"), 0, 0, 0, str(dmg))
+	if Settings.get_value("numeros_dano"):
+		CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, Color("fff2d8"), 0, 0, 0, str(dmg))
 	if hp <= 0:
 		_dead = true
 		hp = 0
 		remove_from_group("creatures")
+		Sfx.play_at("enemy_die", position)
+		_drop_loot()
+		if on_death.is_valid():
+			on_death.call()
 		if attacker:
 			var xp: int = info.get("xp", 5)
 			attacker.add_xp(xp)
@@ -117,6 +140,13 @@ func _physics_process(delta: float) -> void:
 	_stun_t = maxf(_stun_t - delta, 0.0)
 	_attack_t = maxf(_attack_t - delta, 0.0)
 	_lunge = maxf(_lunge - delta * 4.0, 0.0)
+	if _poison_t > 0.0 and not _dead:
+		_poison_t -= delta
+		_poison_acc += _poison_dps * delta
+		if _poison_acc >= 1.0:
+			var d := int(_poison_acc)
+			_poison_acc -= d
+			take_hit(d, grid_pos, 0.0, _poison_by)
 	if _dead:
 		_death_t += delta
 		modulate.a = maxf(1.0 - _death_t / 0.5, 0.0) * _fade
@@ -177,7 +207,17 @@ func _physics_process(delta: float) -> void:
 			dir = (grid_pos - player.grid_pos).normalized()
 			speed = info["run_speed"]
 		State.CACANDO:
-			if dist > STOP_DIST:
+			var rg: Dictionary = info.get("ranged", {})
+			if not rg.is_empty() and dist <= rg["range"] and dist > 2.2 and _has_line(player.grid_pos):
+				_face_grid(player.grid_pos - grid_pos)
+				if _attack_t <= 0.0:
+					_attack_t = rg["cooldown"]
+					_lunge = 0.6
+					_shoot(player.grid_pos, rg)
+				# mantém distância: recua se o jogador chegar perto demais
+				if dist < rg.get("keep", 0.0):
+					dir = (grid_pos - player.grid_pos).normalized()
+			elif dist > STOP_DIST:
 				dir = (player.grid_pos - grid_pos).normalized()
 				speed = info["run_speed"]
 			else:
@@ -186,7 +226,7 @@ func _physics_process(delta: float) -> void:
 				if _attack_t <= 0.0 and info.has("damage"):
 					_attack_t = info["attack_cd"]
 					_lunge = 1.0
-					target.combat.hurt(info["damage"], grid_pos)
+					target.combat.hurt(_dmg(info["damage"]), grid_pos)
 	if _slow_t > 0.0:
 		speed *= 0.4
 
@@ -294,7 +334,10 @@ func _draw() -> void:
 			# Pisca branco: a mesma imagem somada por cima.
 			_sheet.draw_frame(self, _sprite_row(), col, Color(3, 3, 3, _flash * 0.7))
 	else:
-		_draw_placeholder(h)
+		if info.has("shape"):
+			_draw_monster(h, tint)
+		else:
+			_draw_placeholder(h)
 	draw_set_transform(Vector2.ZERO)
 	# Atordoado: estrelinhas girando em cima da cabeça.
 	if _stun_t > 0.0:
@@ -310,7 +353,7 @@ func _draw() -> void:
 		draw_rect(r, Color(0, 0, 0, 0.7 * a))
 		var hc := Color("e05a4a") if info["hostile"] else Color("8fd06a")
 		hc.a = a
-		draw_rect(Rect2(r.position, Vector2(w * float(hp) / float(info["hp"]), 3)), hc)
+		draw_rect(Rect2(r.position, Vector2(w * float(hp) / float(max_hp), 3)), hc)
 
 
 ## Bicho desenhado em código até a arte chegar: corpo, cabeça e olhos,
@@ -367,3 +410,207 @@ func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
 		var a := TAU * i / 14.0
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
 	draw_colored_polygon(pts, col)
+
+
+# ===========================================================================
+#  Extras do combate: veneno, tiros, nível e itens que caem
+# ===========================================================================
+
+func poison(dps: float, seconds: float, by: PlayerState) -> void:
+	_poison_dps = maxf(_poison_dps, dps)
+	_poison_t = maxf(_poison_t, seconds)
+	_poison_by = by
+
+
+## Dano do bicho já com o bônus do nível.
+func _dmg(base: float) -> int:
+	return int(round(base * (1.0 + LEVEL_DMG * (level - 1))))
+
+
+## Linha reta livre até o alvo (para não atirar através da parede)?
+func _has_line(to: Vector2) -> bool:
+	var d := to - grid_pos
+	var steps := int(d.length() * 3.0)
+	for i in range(1, steps):
+		var p := grid_pos + d * (float(i) / steps)
+		if Game.chunks.get_walk_level(Vector2i(p.round())) != 0:
+			return false
+	return true
+
+
+func _shoot(at: Vector2, rg: Dictionary) -> void:
+	var count: int = rg.get("count", 1)
+	var aim := (at - grid_pos).normalized()
+	for i in count:
+		var a := 0.0 if count == 1 else deg_to_rad(lerpf(-rg.get("spread", 30.0) / 2.0, rg.get("spread", 30.0) / 2.0, i / float(count - 1)))
+		var p := Projectile.new()
+		p.hostile = true
+		p.grid_pos = grid_pos + aim * 0.4
+		p.dir = aim.rotated(a)
+		p.speed = rg.get("speed", 7.0)
+		p.max_range = rg["range"] + 2.0
+		p.damage = _dmg(rg["damage"])
+		p.kind = Projectile.Kind.ORB if rg.get("orb", false) else Projectile.Kind.ARROW
+		p.color = rg.get("color", Color("e05a4a"))
+		p.area = rg.get("area", 0.0)
+		get_parent().add_child(p)
+	Sfx.play_at("magic" if rg.get("orb", false) else "bow", position, -4.0, 0.8)
+
+
+## Itens que o bicho deixa ao morrer: "drops" = {item: [chance, mín, máx]}.
+func _drop_loot() -> void:
+	var drops: Dictionary = info.get("drops", {})
+	var got := {}
+	for item in drops:
+		var d: Array = drops[item]
+		if _rng.randf() < d[0]:
+			got[item] = _rng.randi_range(d[1], d[2])
+	if not got.is_empty():
+		Drops.spawn(grid_pos, got)
+
+
+# ===========================================================================
+#  Monstros das masmorras (desenho provisório, até chegar a arte)
+# ===========================================================================
+
+func _draw_monster(h: float, tint: Color) -> void:
+	var col: Color = Color(info["color"]) * tint
+	var side := 1.0 if _facing.x >= 0.0 else -1.0
+	var t := _walk_time * 9.0 if _moving else Time.get_ticks_msec() * 0.003
+	var fly := -8.0 + sin(Time.get_ticks_msec() * 0.006 + home.x) * 2.0 if info.get("flying", false) else 0.0
+	var step := sin(t) * 1.5 if _moving else 0.0
+	var dark := col.darkened(0.45)
+	var eye := Color("ff4a3a")
+	match info["shape"]:
+		"skeleton":
+			var hip := Vector2(0, -10)
+			draw_line(hip, Vector2(-3 + step, 0), col, 1.6)
+			draw_line(hip, Vector2(3 - step, 0), col, 1.6)
+			draw_line(hip, hip + Vector2(0, -9), col, 2.0)
+			for k in 3:
+				draw_line(hip + Vector2(-3, -3 - k * 2.5), hip + Vector2(3, -3 - k * 2.5), col.darkened(0.15), 1.0)
+			var sh := hip + Vector2(0, -9)
+			draw_line(sh, sh + Vector2(-side * 5, 5 - step), col, 1.4)
+			var hand := sh + Vector2(side * 6, 4 + step)
+			draw_line(sh, hand, col, 1.4)
+			if info.get("bow", false):
+				draw_arc(hand + Vector2(side * 2, -2), 6.0, -1.2 + (PI if side < 0 else 0.0), 1.2 + (PI if side < 0 else 0.0), 8, Color("7a5232"), 1.4)
+			else:
+				draw_line(hand, hand + Vector2(side * 3, -10), Color("b8bcc4"), 1.6)
+			var head := sh + Vector2(side, -5)
+			draw_circle(head, 4.2, dark)
+			draw_circle(head + Vector2(0, -0.4), 3.6, col)
+			draw_circle(head + Vector2(side * 1.4 - 1.2, 0), 1.0, Color.BLACK)
+			draw_circle(head + Vector2(side * 1.4 + 1.2, 0), 1.0, Color.BLACK)
+			draw_circle(head + Vector2(side * 1.4 - 1.2, 0), 0.5, eye)
+			draw_circle(head + Vector2(side * 1.4 + 1.2, 0), 0.5, eye)
+		"bat":
+			var c := Vector2(0, -10 + fly)
+			var flap := sin(Time.get_ticks_msec() * 0.03) * 5.0
+			for s in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([c, c + Vector2(s * 10, -4 - flap), c + Vector2(s * 7, 1), c + Vector2(s * 4, 3)]), dark)
+			_ellipse(c, 3.5, 3.0, col)
+			draw_circle(c + Vector2(-1.2, -1), 0.7, eye)
+			draw_circle(c + Vector2(1.2, -1), 0.7, eye)
+		"golem":
+			var c := Vector2(0, -14)
+			draw_rect(Rect2(c + Vector2(-5 + step * 0.5, 6), Vector2(4, 8)), dark)
+			draw_rect(Rect2(c + Vector2(1 - step * 0.5, 6), Vector2(4, 8)), dark)
+			draw_rect(Rect2(c + Vector2(-8, -8), Vector2(16, 15)), dark)
+			draw_rect(Rect2(c + Vector2(-7, -7), Vector2(14, 13)), col)
+			draw_rect(Rect2(c + Vector2(-12, -6 + step), Vector2(5, 12)), col.darkened(0.2))
+			draw_rect(Rect2(c + Vector2(7, -6 - step), Vector2(5, 12)), col.darkened(0.2))
+			draw_rect(Rect2(c + Vector2(-4, -14), Vector2(8, 7)), col.lightened(0.1))
+			draw_circle(c + Vector2(side * 1.5, -11), 1.2, Color("c98cff"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -3), c + Vector2(0, -7), c + Vector2(2, -3), c + Vector2(0, 1)]), Color("c98cff"))
+		"slime":
+			var sq := 1.0 + sin(t * 1.3) * 0.12
+			var c := Vector2(0, -6 * sq)
+			_ellipse(c, 8.0 / sq, 6.5 * sq, Color(col, 0.8))
+			_ellipse(c + Vector2(-2, -2), 3.0, 2.0, Color(1, 1, 1, 0.35))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-1, -2), c + Vector2(1, -9), c + Vector2(3, -2)]), col.lightened(0.3))
+			draw_circle(c + Vector2(side * 2 - 1.5, 0), 1.0, Color("2a1040"))
+			draw_circle(c + Vector2(side * 2 + 1.5, 0), 1.0, Color("2a1040"))
+		"plant":
+			var c := Vector2(0, -8)
+			draw_line(Vector2.ZERO, c + Vector2(sin(t * 0.5) * 2, -6), Color("3a6a2a"), 2.4)
+			for s in [-1.0, 1.0]:
+				_ellipse(Vector2(s * 5, -2), 5.0, 2.0, Color("3a7a2a"))
+			var head := c + Vector2(sin(t * 0.5) * 2, -10)
+			var open := 2.0 + _lunge * 4.0
+			draw_colored_polygon(PackedVector2Array([head + Vector2(-7, 0), head + Vector2(0, -open - 3), head + Vector2(7, 0)]), Color("b8303a"))
+			draw_colored_polygon(PackedVector2Array([head + Vector2(-7, 0), head + Vector2(0, open + 3), head + Vector2(7, 0)]), Color("a02830"))
+			for k in 4:
+				draw_line(head + Vector2(-5 + k * 3.3, -open * 0.5), head + Vector2(-5 + k * 3.3, open * 0.5), Color("f0f0e0"), 0.8)
+			for k in 3:
+				draw_circle(head + Vector2(-4 + k * 4, -open - 3), 1.0, Color("f0d040"))
+		"spirit", "specter", "elemental":
+			var c := Vector2(0, -14 + fly)
+			var glow := Color(col, 0.25)
+			draw_circle(c, 11.0, glow)
+			var pts := PackedVector2Array()
+			for i in 12:
+				var a := PI + PI * i / 11.0
+				pts.append(c + Vector2(cos(a) * 6.0, sin(a) * 7.0))
+			for i in 5:
+				pts.append(c + Vector2(6.0 - i * 3.0, 8.0 + sin(t + i) * 2.0 + (2.0 if i % 2 == 0 else 0.0)))
+			draw_colored_polygon(pts, Color(col, 0.85))
+			if info["shape"] == "elemental":
+				for k in 3:
+					var a2 := Time.get_ticks_msec() * 0.002 + k * TAU / 3.0
+					var p := c + Vector2(cos(a2) * 9.0, sin(a2) * 4.0)
+					draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(2, 0), p + Vector2(0, 3), p + Vector2(-2, 0)]), Color("e0f8ff"))
+			if info["shape"] == "specter":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -3), c + Vector2(0, -10), c + Vector2(6, -3)]), Color("2a2040"))
+			var ec := Color("ffffff") if info["shape"] != "specter" else Color("ff5aff")
+			draw_circle(c + Vector2(side * 1.5 - 2, -1), 1.3, ec)
+			draw_circle(c + Vector2(side * 1.5 + 2, -1), 1.3, ec)
+		"wolf":
+			var c := Vector2(0, -9)
+			for k in 4:
+				var lx := -6.0 + k * 4.0
+				draw_line(c + Vector2(lx, 2), Vector2(lx + sin(t + k * 1.6) * 1.5, 0), dark, 1.8)
+			_ellipse(c, 9.0, 4.5, dark)
+			_ellipse(c + Vector2(0, -0.5), 8.0, 3.8, col)
+			var head := c + Vector2(side * 8, -3)
+			_ellipse(head, 4.0, 3.2, col)
+			draw_colored_polygon(PackedVector2Array([head + Vector2(-2, -2), head + Vector2(-1, -6), head + Vector2(1, -2)]), dark)
+			draw_colored_polygon(PackedVector2Array([head + Vector2(side * 3, -1), head + Vector2(side * 7, 1), head + Vector2(side * 3, 2)]), col.darkened(0.15))
+			draw_line(c + Vector2(-side * 8, -1), c + Vector2(-side * 13, -4 + sin(t) * 1.5), col, 2.0)
+			draw_circle(head + Vector2(side * 1.5, -1), 0.9, Color("ffe04a") if info.get("fire", false) else Color("4ad8ff"))
+			if info.get("fire", false):
+				for k in 3:
+					var fp := c + Vector2(-4 + k * 4, -5)
+					draw_colored_polygon(PackedVector2Array([fp + Vector2(-1.5, 0), fp + Vector2(0, -4 - sin(t * 2 + k) * 1.5), fp + Vector2(1.5, 0)]), Color("ff8a2a"))
+		"imp":
+			var c := Vector2(0, -10 + sin(t) * 1.0)
+			for s in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(s * 3, -3), c + Vector2(s * 10, -9 + sin(Time.get_ticks_msec() * 0.02) * 2), c + Vector2(s * 8, -1)]), dark)
+			_ellipse(c, 5.0, 6.0, col)
+			draw_line(c + Vector2(-2, 5), Vector2(-2 + step, 0), dark, 1.5)
+			draw_line(c + Vector2(2, 5), Vector2(2 - step, 0), dark, 1.5)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(-5, -10), c + Vector2(-2, -6)]), Color("2a1a14"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(4, -5), c + Vector2(5, -10), c + Vector2(2, -6)]), Color("2a1a14"))
+			draw_circle(c + Vector2(side * 1.5 - 1.5, -2), 1.0, Color("ffe04a"))
+			draw_circle(c + Vector2(side * 1.5 + 1.5, -2), 1.0, Color("ffe04a"))
+			draw_circle(c + Vector2(side * 7, 0), 2.5, Color(1.0, 0.55, 0.2, 0.8))
+		"knight":
+			var hip := Vector2(0, -11)
+			draw_line(hip, Vector2(-3 + step, 0), dark, 2.6)
+			draw_line(hip, Vector2(3 - step, 0), dark, 2.6)
+			draw_rect(Rect2(hip + Vector2(-5, -11), Vector2(10, 12)), dark)
+			draw_rect(Rect2(hip + Vector2(-4, -10), Vector2(8, 10)), col)
+			draw_rect(Rect2(hip + Vector2(-side * 9 - 3, -10), Vector2(6, 9)), Color("5a2a4a"))
+			draw_line(hip + Vector2(side * 5, -6), hip + Vector2(side * 9, -22), Color("9a9aa8"), 2.0)
+			var head := hip + Vector2(0, -15)
+			draw_rect(Rect2(head + Vector2(-4, -4), Vector2(8, 8)), dark)
+			draw_rect(Rect2(head + Vector2(-3.5, -3.5), Vector2(7, 7)), col.lightened(0.1))
+			draw_line(head + Vector2(-3, 0), head + Vector2(3, 0), Color("ff3a5a"), 1.2)
+			draw_colored_polygon(PackedVector2Array([head + Vector2(-1, -4), head + Vector2(0, -9), head + Vector2(1, -4)]), Color("8a2a3a"))
+		_:
+			_draw_placeholder(h)
+
+
+## Tamanho extra para acertar (chefes são grandes).
+func hit_radius() -> float:
+	return 0.0

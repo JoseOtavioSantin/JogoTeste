@@ -52,3 +52,19 @@ static func enter_dungeon(id: String) -> Dictionary:
 
 static func leave_dungeon() -> Dictionary:
 	return {"t": LEAVE_DUNGEON}
+
+const PICKUP := "pickup" ## pegar itens do chão (Drops)
+const USE_ITEM := "use_item" ## usar o item da mão (poção, saco de dormir)
+const OPEN_CHEST := "open_chest" ## abrir um baú de masmorra
+
+
+static func pickup(id: int) -> Dictionary:
+	return {"t": PICKUP, "id": id}
+
+
+static func use_item(slot: int) -> Dictionary:
+	return {"t": USE_ITEM, "slot": slot}
+
+
+static func open_chest(dungeon_id: String, index: int) -> Dictionary:
+	return {"t": OPEN_CHEST, "id": dungeon_id, "index": index}

@@ -33,6 +33,12 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 			return _enter_dungeon(cmd, peer_id)
 		Commands.LEAVE_DUNGEON:
 			return _leave_dungeon(peer_id)
+		Commands.PICKUP:
+			return _pickup(cmd, peer_id)
+		Commands.USE_ITEM:
+			return _use_item(cmd, peer_id)
+		Commands.OPEN_CHEST:
+			return _open_chest(cmd, peer_id)
 	push_warning("Comando desconhecido de %d: %s" % [peer_id, cmd])
 	return false
 
@@ -89,6 +95,8 @@ func _enter_dungeon(cmd: Dictionary, peer_id: int) -> bool:
 	var d := Game.dungeons.by_id(str(cmd.get("id", "")))
 	if d.is_empty() or player.grid_pos.distance_to(d["center"]) > DUNGEON_REACH:
 		return false
+	if player.level < required_level(d) and not Game.creative:
+		return false
 	var lay := DungeonLayouts.get_layout(d["theme"])
 	player.dungeon_return = player.grid_pos
 	player.dungeon_id = d["id"]
@@ -105,7 +113,7 @@ func _leave_dungeon(peer_id: int) -> bool:
 	if not d.is_empty():
 		var lay := DungeonLayouts.get_layout(d["theme"])
 		var near_stairs := player.grid_pos.distance_to(Vector2(DungeonSites.to_world(d, lay.stairs))) <= EXIT_REACH
-		var near_portal := player.grid_pos.distance_to(Vector2(DungeonSites.to_world(d, lay.portal))) <= EXIT_REACH
+		var near_portal := player.grid_pos.distance_to(Vector2(DungeonSites.to_world(d, lay.portal))) <= EXIT_REACH and DungeonState.boss_dead(d["id"])
 		if not (near_stairs or near_portal):
 			return false
 	player.grid_pos = player.dungeon_return
@@ -198,3 +206,96 @@ func _deposit(_cmd: Dictionary, peer_id: int) -> bool:
 		Game.sim.store(it, moved[it])
 	player.items_deposited.emit(moved)
 	return true
+
+
+const PICK_REACH := 1.6
+
+
+## Pega o que couber de um monte de itens do chão.
+func _pickup(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var drops: Dictionary = Drops.data()
+	var id := int(cmd.get("id", -1))
+	if player == null or not drops.has(id):
+		return false
+	var d: Dictionary = drops[id]
+	if player.grid_pos.distance_to(d["pos"]) > PICK_REACH or player.dungeon_id != _dungeon_of(d["pos"]):
+		return false
+	var items: Dictionary = d["items"]
+	var took := false
+	for item in items.keys():
+		var left := player.add_item(item, items[item])
+		if left < items[item]:
+			took = true
+		if left == 0:
+			items.erase(item)
+		else:
+			items[item] = left
+	if items.is_empty():
+		Drops.remove(id)
+	return took
+
+
+## Masmorra onde fica um ponto ("" = mapa normal).
+func _dungeon_of(pos: Vector2) -> String:
+	var d := Game.dungeons.dungeon_at(Vector2i(pos.round()))
+	return d.get("id", "")
+
+
+## Usa o item do slot: poções curam; o saco de dormir vira a nova "casa".
+func _use_item(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var slot := int(cmd.get("slot", -1))
+	if player == null or slot < 0 or slot >= PlayerState.INV_SIZE:
+		return false
+	var item := player.slot_item[slot]
+	var info: Dictionary = Defs.ITEM_INFO.get(item, {})
+	if info.has("use"):
+		var u: Dictionary = info["use"]
+		if u.has("hp") and player.hp >= player.max_hp and not u.has("mana"):
+			return false
+		if u.has("mana") and player.mana >= player.max_mana and not u.has("hp"):
+			return false
+		player.hp = mini(player.hp + int(u.get("hp", 0)), player.max_hp)
+		player.mana = minf(player.mana + float(u.get("mana", 0)), player.max_mana)
+		player.slot_count[slot] -= 1
+		if player.slot_count[slot] <= 0:
+			player.slot_item[slot] = Defs.Item.NONE
+			player.slot_count[slot] = 0
+		player.inventory_changed.emit()
+		player.stats_changed.emit()
+		return true
+	if item == Defs.Item.CAMA:
+		if player.dungeon_id != "":
+			return false # não dá para morar na masmorra
+		var t := Vector2i(player.grid_pos.round())
+		player.home_tile = t
+		Game.world_state["beds"] = Game.world_state.get("beds", {})
+		Game.world_state["beds"][player.peer_id] = t
+		return true
+	return false
+
+
+## Abre um baú da masmorra (uma vez por "rodada": volta quando o chefe renasce).
+func _open_chest(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var d := Game.dungeons.by_id(str(cmd.get("id", "")))
+	var index := int(cmd.get("index", -1))
+	if player == null or d.is_empty() or player.dungeon_id != d["id"]:
+		return false
+	var lay := DungeonLayouts.get_layout(d["theme"])
+	if index < 0 or index >= lay.chests.size():
+		return false
+	var pos := Vector2(DungeonSites.to_world(d, lay.chests[index]))
+	if player.grid_pos.distance_to(pos) > 2.2:
+		return false
+	if DungeonState.chest_opened(d["id"], index):
+		return false
+	DungeonState.mark_chest(d["id"], index)
+	Drops.spawn(pos + Vector2(0.8, 0.8), Loot.chest(d["level"], d["theme"], hash([Game.world_seed, d["id"], index, Game.play_time])))
+	return true
+
+
+## Nível do jogador para poder entrar numa masmorra (XP libera as áreas).
+static func required_level(d: Dictionary) -> int:
+	return 1 + (int(d["level"]) - 1) * 2

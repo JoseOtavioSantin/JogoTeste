@@ -13,6 +13,8 @@ signal stats_changed
 signal item_added(item: int, count: int)
 ## Emitido quando o jogador guarda itens no núcleo (Item -> quantidade).
 signal items_deposited(items: Dictionary)
+## Subiu de nível (para o aviso e o som).
+signal leveled_up(new_level: int)
 
 # --- Layout do inventário ------------------------------------------------------
 ## Slots 0..HOTBAR_SIZE-1 = barra rápida; o resto = mochila.
@@ -83,8 +85,15 @@ func spend_mana(amount: float) -> bool:
 
 func regen_mana(delta: float) -> void:
 	if mana < max_mana:
-		mana = minf(mana + MANA_REGEN * delta, max_mana)
+		mana = minf(mana + mana_regen_rate() * delta, max_mana)
 		stats_changed.emit()
+	var hr := _equip_sum("regen")
+	if hr > 0.0 and hp < max_hp:
+		_hp_acc += hr * delta
+		if _hp_acc >= 1.0:
+			hp = mini(hp + int(_hp_acc), max_hp)
+			_hp_acc -= int(_hp_acc)
+			stats_changed.emit()
 
 
 func xp_to_next_level() -> int:
@@ -93,9 +102,16 @@ func xp_to_next_level() -> int:
 
 func add_xp(amount: int) -> void:
 	xp += amount
+	var up := false
 	while xp >= xp_to_next_level():
 		xp -= xp_to_next_level()
 		level += 1
+		up = true
+	if up:
+		recompute_stats()
+		hp = max_hp # subir de nível cura tudo
+		mana = max_mana
+		leveled_up.emit(level)
 	stats_changed.emit()
 
 
@@ -187,6 +203,7 @@ func _set_slot(index: int, item: int, count: int) -> void:
 		count = 0
 	if is_equip_index(index):
 		equipment[Defs.EQUIP_SLOTS[index - EQUIP_BASE]] = item
+		recompute_stats()
 	else:
 		slot_item[index] = item
 		slot_count[index] = count
@@ -304,5 +321,51 @@ func load_data(d: Dictionary) -> void:
 		slot_item.resize(INV_SIZE)
 		slot_count.resize(INV_SIZE)
 	placed = true
+	recompute_stats()
 	inventory_changed.emit()
 	stats_changed.emit()
+
+
+# --- Atributos (nível + equipamento) -----------------------------------------
+const BASE_HP := 100
+const BASE_MANA := 50
+const HP_PER_LEVEL := 10
+const MANA_PER_LEVEL := 5
+const DAMAGE_PER_LEVEL := 0.04 ## +4% de dano por nível
+var _hp_acc := 0.0
+
+
+## Soma um atributo de todo o equipamento (ex.: "max_hp", "defense").
+func _equip_sum(key: String) -> float:
+	var total := 0.0
+	for s in equipment:
+		var it: int = equipment[s]
+		if it != Defs.Item.NONE:
+			total += float(Defs.ITEM_INFO.get(it, {}).get(key, 0.0))
+	return total
+
+
+## Vida/mana máximas a partir do nível e do equipamento.
+func recompute_stats() -> void:
+	max_hp = BASE_HP + (level - 1) * HP_PER_LEVEL + int(_equip_sum("max_hp"))
+	max_mana = BASE_MANA + (level - 1) * MANA_PER_LEVEL + int(_equip_sum("max_mana"))
+	hp = mini(hp, max_hp)
+	mana = minf(mana, max_mana)
+	stats_changed.emit()
+
+
+## Fração do dano que a armadura segura (0..0.8).
+func defense() -> float:
+	return clampf(_equip_sum("defense"), 0.0, 0.8)
+
+
+func speed_mult() -> float:
+	return 1.0 + _equip_sum("speed")
+
+
+func damage_mult() -> float:
+	return 1.0 + (level - 1) * DAMAGE_PER_LEVEL
+
+
+func mana_regen_rate() -> float:
+	return MANA_REGEN + _equip_sum("mana_regen")

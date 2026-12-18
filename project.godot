@@ -20,6 +20,7 @@ Defs="*res://autoload/defs.gd"
 Game="*res://autoload/game.gd"
 Sfx="*res://autoload/sfx.gd"
 Music="*res://autoload/music.gd"
+Drops="*res://autoload/drops.gd"
 
 [display]
 

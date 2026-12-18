@@ -105,15 +105,28 @@ func _local_movement(delta: float) -> void:
 		input = Vector2.ZERO # menu aberto: fica parado
 	if combat.is_dashing():
 		input = Vector2.ZERO # a investida da espada é que move
+	_roll_cd = maxf(_roll_cd - delta, 0.0)
+	if _roll_left > 0.0:
+		_do_roll(delta)
+		return
+	if input != Vector2.ZERO and Input.is_action_just_pressed("esquivar") and _roll_cd <= 0.0 and not Game.ui_blocking:
+		_roll_left = ROLL_DIST
+		_roll_cd = ROLL_COOLDOWN
+		_roll_dir = _screen_to_grid_dir(input)
+		_facing = input
+		Sfx.play_at("dodge", position)
+		return
 	_moving = input != Vector2.ZERO
 	if not _moving:
 		return
 	_facing = input
 	_walk_time += delta
-	var gdir := Vector2(
-		input.x / Defs.TILE_W + input.y / Defs.TILE_H,
-		input.y / Defs.TILE_H - input.x / Defs.TILE_W).normalized()
-	_move(gdir * SPEED * delta)
+	var gdir := _screen_to_grid_dir(input)
+	_move(gdir * SPEED * state.speed_mult() * delta)
+	_step_t -= delta
+	if _step_t <= 0.0:
+		_step_t = 0.32 / state.speed_mult()
+		Sfx.play("step", -16.0)
 
 
 ## Move com colisão, um eixo de cada vez (assim o boneco "desliza" nas paredes).
@@ -274,3 +287,36 @@ static func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Co
 		var a := TAU * i / 16.0
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
 	ci.draw_colored_polygon(pts, color)
+
+
+# ===========================================================================
+#  Esquiva (Espaço): rolamento rápido, sem levar dano
+# ===========================================================================
+const ROLL_DIST := 2.6 ## tiles
+const ROLL_SPEED := 14.0 ## tiles/s
+const ROLL_COOLDOWN := 0.9
+var _roll_left := 0.0
+var _roll_cd := 0.0
+var _roll_dir := Vector2.ZERO
+var _step_t := 0.0
+
+
+func is_rolling() -> bool:
+	return _roll_left > 0.0
+
+
+func _do_roll(delta: float) -> void:
+	var step := minf(ROLL_SPEED * delta, _roll_left)
+	var before := state.grid_pos
+	_move(_roll_dir * step)
+	_roll_left -= step
+	_walk_time += delta * 2.0
+	if state.grid_pos.distance_squared_to(before) < 0.00001:
+		_roll_left = 0.0
+
+
+## Direção na TELA (WASD) -> direção na grade, normalizada.
+static func _screen_to_grid_dir(input: Vector2) -> Vector2:
+	return Vector2(
+		input.x / Defs.TILE_W + input.y / Defs.TILE_H,
+		input.y / Defs.TILE_H - input.x / Defs.TILE_W).normalized()

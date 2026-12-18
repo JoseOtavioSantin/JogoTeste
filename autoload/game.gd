@@ -14,6 +14,8 @@ signal creative_changed
 signal saved(slot: int)
 ## Aviso grande no meio da tela (subiu de nível, Despertar, jogo salvo...).
 signal notice(text: String, color: Color)
+## Pedido de tremor de tela (a câmera escuta).
+signal shake_requested(amount: float)
 
 ## Modo criativo (para testes): construir de graça e sem limite de alcance.
 ## Liga com F9 no jogo ou pela linha de comando: godot -- --criativo
@@ -152,6 +154,8 @@ func _setup_input() -> void:
 	_add_key_action("construir", [KEY_P])
 	_add_key_action("mapa", [KEY_M])
 	_add_key_action("especial", [KEY_Q]) # especial da arma (também clique direito)
+	_add_key_action("esquivar", [KEY_SPACE]) # rolamento
+	_add_key_action("usar", [KEY_F]) # usar o item da mão (poção, saco de dormir)
 	for i in PlayerState.HOTBAR_SIZE:
 		_add_key_action("barra_%d" % (i + 1), [KEY_1 + i])
 
@@ -261,3 +265,8 @@ func _notification(what: int) -> void:
 ## Mostra um aviso no meio da tela (a HUD escuta o sinal "notice").
 func notify(text: String, color := Color("f2e8d5")) -> void:
 	notice.emit(text, color)
+
+
+## Treme a tela (golpes fortes, explosões). Desligável nas opções.
+func shake(amount: float) -> void:
+	shake_requested.emit(amount)
