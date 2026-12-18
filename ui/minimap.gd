@@ -101,3 +101,17 @@ func _draw() -> void:
 	draw_polyline(clip, UiStyle.PANEL_BORDER, 2.0)
 	draw_circle(center, 3.5, Color.BLACK)
 	draw_circle(center, 2.5, UiStyle.SLOT_SELECTED)
+	# Marcas do mapa e a sacola (se estiverem no pedaço mostrado).
+	var marks: Array = []
+	for pin in Game.world_state.get("pins", []):
+		marks.append([pin, Color("e05a4a")])
+	var drops: Dictionary = Game.world_state.get("drops", {})
+	for id in drops:
+		if drops[id]["kind"] == "bag":
+			marks.append([drops[id]["pos"], Color("ffb05a")])
+	for m in marks:
+		var d: Vector2 = Vector2(m[0]) - state.grid_pos
+		if absf(d.x) < r and absf(d.y) < r:
+			var q := center + ax * d.x + ay * d.y
+			draw_circle(q, 3.0, Color.BLACK)
+			draw_circle(q, 2.0, m[1])

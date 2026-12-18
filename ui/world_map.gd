@@ -58,7 +58,7 @@ func _ready() -> void:
 	box.add_child(_view)
 
 	var foot := Label.new()
-	foot.text = "Roda do mouse: zoom  ·  Arrastar: mover  ·  Espaço: centralizar  ·  M / Esc: fechar"
+	foot.text = "Roda: zoom  ·  Arrastar: mover  ·  Botão direito: pôr/tirar marca  ·  Espaço: centralizar  ·  M / Esc: fechar"
 	foot.add_theme_font_size_override("font_size", 12)
 	foot.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -228,6 +228,39 @@ class MapView extends Control:
 					var p := grid_to_screen(d["center"])
 					_marker(p, Color("9a7ad8"))
 					UiStyle.draw_text(self, p + Vector2(10, 5), "%s (Nv. %d)" % [d["name"], d["level"]], 13, UiStyle.TEXT)
+		# Ruínas descobertas, pedras de teleporte, sacola de quem morreu e marcas.
+		if _tex:
+			var tex_size := Vector2i(_tex.get_width(), _tex.get_height())
+			var c0 := Vector2i(floori(float(_origin.x) / WorldGen.RUIN_CELL), floori(float(_origin.y) / WorldGen.RUIN_CELL))
+			var c1 := Vector2i(floori(float(_origin.x + tex_size.x) / WorldGen.RUIN_CELL), floori(float(_origin.y + tex_size.y) / WorldGen.RUIN_CELL))
+			for cy in range(c0.y, c1.y + 1):
+				for cx in range(c0.x, c1.x + 1):
+					var rc: Vector2i = Game.world_gen.ruin_center(cx, cy)
+					if rc != Vector2i.MAX and Game.is_revealed(rc):
+						var p := grid_to_screen(Vector2(rc))
+						var opened: bool = Game.changes.has(rc) and Game.changes[rc].get("feature", 0) == Defs.Feature.RELICARIO_ABERTO
+						_marker(p, Color("8a8476") if opened else Color("e8c860"))
+						if zoom >= 3.0:
+							UiStyle.draw_text(self, p + Vector2(10, 5), "Ruínas" + (" (saqueadas)" if opened else ""), 12, UiStyle.TEXT_DIM if opened else UiStyle.TEXT)
+		if Game.sim:
+			for b in Game.sim.buildings.values():
+				if b.type == Defs.Building.TELEPORTE:
+					var p := grid_to_screen(b.grid_center())
+					_marker(p, Color("c98cff"))
+					UiStyle.draw_text(self, p + Vector2(10, 5), "Teleporte", 12, UiStyle.TEXT)
+		var tp := grid_to_screen(Trader.spot())
+		draw_circle(tp, 4.0, Color("3a6a8a"))
+		var drops: Dictionary = Game.world_state.get("drops", {})
+		for id in drops:
+			if drops[id]["kind"] == "bag" and Game.dungeons.dungeon_at(Vector2i(Vector2(drops[id]["pos"]).round())).is_empty():
+				var p := grid_to_screen(drops[id]["pos"])
+				_marker(p, Color("e05a4a"))
+				UiStyle.draw_text(self, p + Vector2(10, 5), "Sua sacola", 12, Color("ff9a8a"))
+		for pin: Vector2 in Game.world_state.get("pins", []):
+			var p := grid_to_screen(pin)
+			draw_line(p, p + Vector2(0, -16), Color.BLACK, 3.0)
+			draw_line(p, p + Vector2(0, -16), Color("e8e0d0"), 1.5)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -16), p + Vector2(10, -12), p + Vector2(0, -8)]), Color("e05a4a"))
 		# Jogador
 		if state:
 			var p := grid_to_screen(state.grid_pos)
@@ -249,6 +282,21 @@ class MapView extends Control:
 			var before := screen_to_grid(mb.position)
 			zoom = clampf(zoom * (1.2 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), MIN_ZOOM, MAX_ZOOM)
 			pan += before - screen_to_grid(mb.position)
+			queue_redraw()
+			accept_event()
+		elif mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			# Marca no mapa: clique direito põe; perto de uma marca, tira.
+			var g := screen_to_grid(mb.position)
+			var pins: Array = Game.world_state.get("pins", [])
+			var removed := false
+			for i in range(pins.size() - 1, -1, -1):
+				if grid_to_screen(pins[i]).distance_to(mb.position) < 12.0:
+					pins.remove_at(i)
+					removed = true
+			if not removed:
+				pins.append(g)
+			Game.world_state["pins"] = pins
+			Sfx.play("ui")
 			queue_redraw()
 			accept_event()
 		elif mb and mb.button_index == MOUSE_BUTTON_LEFT:

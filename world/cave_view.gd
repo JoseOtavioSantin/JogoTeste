@@ -85,6 +85,17 @@ void fragment() {
 			COLOR.rgb = t;
 		}
 	}
+	// Água e lava (marcadas no alfa pelo TileArt): brilho que corre / pulsa.
+	if (abs(raw.a - 0.97) < 0.008) {
+		float w = sin(TIME * 1.7 + world_pos.x * 0.21 + world_pos.y * 0.37) * sin(TIME * 1.1 - world_pos.x * 0.13 + world_pos.y * 0.29);
+		COLOR.rgb *= 1.0 + 0.10 * w;
+		COLOR.rgb += vec3(0.5, 0.7, 0.8) * smoothstep(0.82, 1.0, w) * 0.22;
+		COLOR.a = 1.0;
+	} else if (abs(raw.a - 0.94) < 0.008) {
+		float h = 0.5 + 0.5 * sin(TIME * 1.3 + world_pos.x * 0.09 - world_pos.y * 0.17);
+		COLOR.rgb *= 0.9 + 0.3 * h;
+		COLOR.a = 1.0;
+	}
 	float front = step(player_pos.y + 0.5, row_y);
 	vec2 d = (world_pos - (player_pos + vec2(0.0, -4.0))) * vec2(0.75, 1.0);
 	float hole = 1.0 - smoothstep(radius * 0.55, radius, length(d));

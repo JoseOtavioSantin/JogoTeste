@@ -127,6 +127,10 @@ func _local_movement(delta: float) -> void:
 	if _step_t <= 0.0:
 		_step_t = 0.32 / state.speed_mult()
 		Sfx.play("step", -16.0)
+		var g := Game.chunks.get_ground(Vector2i(state.grid_pos.round()))
+		if g in [Defs.Ground.AREIA, Defs.Ground.NEVE, Defs.Ground.PLANALTO_TERRA]:
+			var dc: Color = Defs.GROUND_INFO[g]["color"]
+			CombatFx.puff(get_parent(), position + Vector2(0, 1), dc.lightened(0.2), 3, 18.0)
 
 
 ## Move com colisão, um eixo de cada vez (assim o boneco "desliza" nas paredes).
@@ -183,6 +187,8 @@ func _local_mining(delta: float) -> void:
 		# Não mexemos no inventário aqui: pedimos ao "host" (Game) para minerar.
 		if Game.submit_command(Commands.mine(mining_tile)):
 			Sfx.play_at("mine", position, -4.0, randf_range(0.9, 1.1))
+			var oc: Color = Defs.ORE_INFO[ore]["color"]
+			CombatFx.puff(get_parent(), Game.tile_to_world(mining_tile) + Vector2(0, -4), oc, 8, 50.0)
 
 
 func _can_mine(tile: Vector2i) -> bool:

@@ -663,3 +663,35 @@ func trades_today() -> Array:
 		idx[i] = idx[j]
 		idx[j] = tmp
 	return idx.slice(0, TRADES_PER_DAY)
+
+
+## Linhas de atributos para a dica do item (dano, defesa, bônus, uso).
+func item_stats_text(item: int) -> String:
+	var info: Dictionary = ITEM_INFO.get(item, {})
+	var out: Array[String] = []
+	if is_weapon(item):
+		var w := weapon_stats(item)
+		var a: Dictionary = w.get("attack", {})
+		if a.has("damage"):
+			out.append("Dano: %d  ·  Recarga: %.2fs" % [a["damage"], a.get("cooldown", 0.0)])
+		var sp: Dictionary = w.get("special", {})
+		const NAMES := {"dash": "investida", "charge": "tiro carregado", "frost": "nova de gelo", "slam": "pancada no chão",
+			"spin": "giro", "poison": "corte venenoso", "volley": "rajada de virotes"}
+		if sp.has("type"):
+			out.append("Especial (Q ou botão direito): %s" % NAMES.get(sp["type"], sp["type"]))
+	if info.has("defense"):
+		out.append("Defesa: %d%%" % int(info["defense"] * 100))
+	if info.has("regen"):
+		out.append("Regenera %.1f de vida/s" % info["regen"])
+	if info.has("max_hp"):
+		out.append("+%d de vida máxima" % info["max_hp"])
+	if info.has("max_mana"):
+		out.append("+%d de mana máxima" % info["max_mana"])
+	if info.has("mana_regen"):
+		out.append("+%.0f de mana/s" % info["mana_regen"])
+	if info.has("speed"):
+		out.append("+%d%% de velocidade" % int(info["speed"] * 100))
+	if info.has("use"):
+		var u: Dictionary = info["use"]
+		out.append("F: usar (" + ("+%d vida" % u["hp"] if u.has("hp") else "+%d mana" % u["mana"]) + ")")
+	return "\n".join(out)

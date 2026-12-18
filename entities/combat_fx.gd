@@ -99,3 +99,31 @@ func _ellipse_line(r: float, c: Color, w: float) -> void:
 		var a := TAU * i / 20.0
 		pts.append(Vector2(cos(a) * r, sin(a) * r * 0.5))
 	draw_polyline(pts, c, w, true)
+
+
+## Partículas rápidas (poeira, lascas, faíscas): somem sozinhas.
+static func puff(parent: Node, at: Vector2, color: Color, amount := 10, speed := 40.0, up := true) -> void:
+	if parent == null:
+		return
+	var p := CPUParticles2D.new()
+	p.position = at
+	p.one_shot = true
+	p.emitting = true
+	p.amount = amount
+	p.lifetime = 0.55
+	p.explosiveness = 0.95
+	p.direction = Vector2(0, -1) if up else Vector2.ZERO
+	p.spread = 70.0 if up else 180.0
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.gravity = Vector2(0, 120)
+	p.scale_amount_min = 1.2
+	p.scale_amount_max = 2.4
+	p.color = color
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = ramp
+	p.z_index = 5
+	parent.add_child(p)
+	p.finished.connect(p.queue_free)

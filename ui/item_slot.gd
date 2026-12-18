@@ -46,7 +46,8 @@ func _refresh() -> void:
 		tooltip_text = placeholder_tip
 	else:
 		var info: Dictionary = Defs.ITEM_INFO[s.x]
-		tooltip_text = "%s  (%d/%d)\n%s" % [info["name"], s.y, Defs.item_stack(s.x), info.get("desc", "")]
+		var stats := Defs.item_stats_text(s.x)
+		tooltip_text = "%s  (%d/%d)\n%s%s" % [info["name"], s.y, Defs.item_stack(s.x), info.get("desc", ""), ("\n\n" + stats) if stats != "" else ""]
 	queue_redraw()
 
 

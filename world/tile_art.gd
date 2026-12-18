@@ -19,7 +19,10 @@ extends RefCounted
 ## user://tile_cache. Mude ART_VERSION sempre que alterar algum desenho.
 
 const K := 3
-const ART_VERSION := 19
+const ART_VERSION := 21
+## Marcas no alfa (o shader do chão anima): água e lava.
+const WATER_ALPHA := 0.97
+const LAVA_ALPHA := 0.94
 
 const SRC_FLAT := 0
 const SRC_TALL := 1
@@ -435,7 +438,7 @@ static func _paint_ground(cv: Cv, id: int, v: int) -> void:
 		var t := big.get_noise_2d(x, y * 2.0) * 0.65 + fine.get_noise_2d(x, y * 2.0) * 0.35
 		var c := base.lightened(t * 0.13) if t > 0.0 else base.darkened(-t * 0.17)
 		if water:
-			c = c.lerp(deep, clampf(1.0 - d, 0.0, 1.0) * 0.45)
+			c = Color(c.lerp(deep, clampf(1.0 - d, 0.0, 1.0) * 0.45), WATER_ALPHA)
 		if d > 0.985:
 			c = c.darkened(0.025) # borda bem sutil: dá para perceber a grade
 		return c)
@@ -1073,14 +1076,14 @@ static func _paint_dg_ground(cv: Cv, id: int, v: int) -> void:
 			Defs.Ground.ABISMO:
 				return base.lerp(Color("030406"), clampf(1.0 - d, 0.0, 1.0) * 0.8)
 			Defs.Ground.AGUA_FUNDA:
-				return base.darkened(0.15 + n * 0.12).lerp(Color("0d2638"), clampf(1.0 - d, 0.0, 1.0) * 0.35)
+				return Color(base.darkened(0.15 + n * 0.12).lerp(Color("0d2638"), clampf(1.0 - d, 0.0, 1.0) * 0.35), WATER_ALPHA)
 			Defs.Ground.LAVA:
 				var heat := clampf(0.55 + n * 0.9, 0.0, 1.0)
 				var crust := Color("5a1a0c")
 				var hot := Color("ffd24a")
 				if heat < 0.35:
-					return crust.lerp(Color("a8300e"), heat / 0.35)
-				return Color("e0601c").lerp(hot, (heat - 0.35) / 0.65)
+					return Color(crust.lerp(Color("a8300e"), heat / 0.35), LAVA_ALPHA)
+				return Color(Color("e0601c").lerp(hot, (heat - 0.35) / 0.65), LAVA_ALPHA)
 			Defs.Ground.PONTE:
 				# tábuas atravessadas, separadas por frestas escuras
 				var k := (u + 1.0) * 3.0
@@ -1103,6 +1106,9 @@ static func _paint_dg_ground(cv: Cv, id: int, v: int) -> void:
 					c = c.darkened(0.12)
 				if maxf(absf(u), absf(w)) > 0.94:
 					c = c.darkened(0.32)
+				# Basalto da forja: rachaduras com lava (pulsam no shader).
+				if id == Defs.Ground.FORJA_CHAO and seam < 0.035 and fine.get_noise_2d(x * 0.7, y * 1.4) > 0.05:
+					return Color(Color("e0601c").lerp(Color("ffb040"), fine.get_noise_2d(x * 2.0, y * 2.0) * 0.5 + 0.5), LAVA_ALPHA)
 			"terra":
 				c = base.lightened(n * 0.12) if n > 0.0 else base.darkened(-n * 0.18)
 				if d > 0.985:
