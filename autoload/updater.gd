@@ -13,7 +13,7 @@ signal checked(remote_version: int) ## -1 = não deu para conferir
 signal progress(text: String)
 
 ## "usuario/repositorio" no GitHub (público). Vazio = atualização desligada.
-const REPO := ""
+const REPO := "JoseOtavioSantin/JogoTeste"
 const BRANCH := "main"
 const ZIP_PATH := "user://atualizacao.zip"
 
