@@ -79,6 +79,7 @@ func _build_main() -> void:
 		_button("Continuar  (%s · Nv. %d)" % [h.get("name", "Explorador"), h.get("level", 1)], func() -> void: _load(latest))
 	_button("Novo jogo", func() -> void: _show_slots(true))
 	_button("Carregar", func() -> void: _show_slots(false))
+	_button("Entrar no jogo de um amigo", _show_join)
 	_button("Opções", _show_options)
 	_button("Sair", func() -> void: get_tree().quit())
 
@@ -243,6 +244,17 @@ func _load(slot: int) -> void:
 
 
 func _enter_game() -> void:
+	# Tela de "carregando" enquanto o mundo é montado (leva um instante).
+	_main_box.visible = false
+	if _panel:
+		_panel.visible = false
+	var l := Label.new()
+	l.text = "Carregando o mundo..."
+	l.add_theme_font_size_override("font_size", 32)
+	l.add_theme_color_override("font_color", UiStyle.SLOT_SELECTED)
+	_center.add_child(l)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
@@ -253,3 +265,63 @@ static func _fmt_time(sec: float) -> String:
 
 static func _tz_bias() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+
+
+## Entrar no mundo de outra pessoa pelo IP (ela abre o jogo para a rede no menu Esc).
+func _show_join() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiStyle.panel_box(18))
+	panel.custom_minimum_size = Vector2(460, 0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Entrar no jogo de um amigo"
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", UiStyle.SLOT_SELECTED)
+	box.add_child(title)
+	var help := Label.new()
+	help.text = "O amigo abre o mundo dele e, no menu (Esc), escolhe\n\"Abrir para a rede\". Digite aqui o IP que aparecer para ele."
+	help.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+	box.add_child(help)
+	var name_e := LineEdit.new()
+	name_e.placeholder_text = "Seu nome"
+	name_e.text = str(Settings.get_value("nome_rede"))
+	name_e.max_length = 16
+	box.add_child(name_e)
+	var ip_e := LineEdit.new()
+	ip_e.placeholder_text = "IP, ex.: 192.168.0.10"
+	ip_e.text = str(Settings.get_value("ultimo_ip"))
+	box.add_child(ip_e)
+	var status := Label.new()
+	status.add_theme_color_override("font_color", UiStyle.TEXT)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(status)
+	var on_status := func(t: String) -> void:
+		if is_instance_valid(status):
+			status.text = t
+	Net.status_changed.connect(on_status)
+	panel.tree_exiting.connect(func() -> void: Net.status_changed.disconnect(on_status))
+	var go := Button.new()
+	go.text = "Conectar"
+	go.custom_minimum_size = Vector2(0, 44)
+	go.pressed.connect(func() -> void:
+		Sfx.play("ui")
+		var ip := ip_e.text.strip_edges()
+		if ip == "":
+			ip = "127.0.0.1"
+		Settings.set_value("nome_rede", name_e.text.strip_edges())
+		Settings.set_value("ultimo_ip", ip)
+		Net.my_name = name_e.text.strip_edges() if name_e.text.strip_edges() != "" else "Explorador"
+		var err := Net.join(ip)
+		if err != "":
+			status.text = err)
+	box.add_child(go)
+	var back := Button.new()
+	back.text = "Voltar"
+	back.pressed.connect(func() -> void:
+		Net.leave()
+		_close_panel())
+	box.add_child(back)
+	_open_panel(panel)
+	ip_e.grab_focus()

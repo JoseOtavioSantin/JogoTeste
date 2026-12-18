@@ -126,7 +126,15 @@ func local_player() -> PlayerState:
 ## Porta de entrada de TODA ação de jogador que mexe no mundo.
 ## Etapa 6: no cliente, isto vai virar um RPC para o host.
 func submit_command(cmd: Dictionary) -> bool:
-	return _processor.apply(cmd, local_peer_id)
+	var ok := _processor.apply(cmd, local_peer_id)
+	if ok and Net.active:
+		Net.send_command(cmd)
+	return ok
+
+
+## Aplica a ação de qualquer jogador (a rede usa, com o id de quem fez).
+func apply_command(cmd: Dictionary, peer_id: int) -> bool:
+	return _processor.apply(cmd, peer_id)
 
 
 ## Teclas do jogo (criadas em código para ficarem documentadas aqui).

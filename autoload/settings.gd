@@ -15,6 +15,8 @@ const DEFAULTS := {
 	"vsync": true,
 	"tremor_tela": true, ## a tela treme ao levar/dar golpes fortes
 	"numeros_dano": true, ## números de dano em cima dos alvos
+	"nome_rede": "Explorador", ## nome ao entrar no jogo de um amigo
+	"ultimo_ip": "",
 }
 
 static var values := DEFAULTS.duplicate()

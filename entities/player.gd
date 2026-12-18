@@ -67,6 +67,8 @@ func _physics_process(delta: float) -> void:
 	if is_local:
 		_local_movement(delta)
 		_local_mining(delta)
+	elif _moving:
+		_walk_time += delta
 	_height_visual = move_toward(_height_visual, state.height_level, CLIMB_SPEED * delta)
 	_update_position()
 	queue_redraw()
@@ -117,6 +119,8 @@ func _local_movement(delta: float) -> void:
 		Sfx.play_at("dodge", position)
 		return
 	_moving = input != Vector2.ZERO
+	Game.set_meta("local_facing", _facing)
+	Game.set_meta("local_moving", _moving)
 	if not _moving:
 		return
 	_facing = input
@@ -205,6 +209,13 @@ func _can_mine(tile: Vector2i) -> bool:
 
 func _draw() -> void:
 	_draw_body(self, true)
+	if not is_local:
+		var top := _draw_offset + Vector2(0, -40)
+		var label := "%s  Nv.%d" % [state.display_name, state.level]
+		UiStyle.draw_text(self, top, label, 11, Color("bfe6ff"), true)
+		var w := 30.0
+		draw_rect(Rect2(top + Vector2(-w / 2, 4), Vector2(w, 3)), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(top + Vector2(-w / 2, 4), Vector2(w * clampf(float(state.hp) / maxf(state.max_hp, 1.0), 0.0, 1.0), 3)), Color("7ad05a"))
 
 
 ## Linha da sprite sheet para a direção em que o boneco olha (na tela).
@@ -327,3 +338,9 @@ static func _screen_to_grid_dir(input: Vector2) -> Vector2:
 	return Vector2(
 		input.x / Defs.TILE_W + input.y / Defs.TILE_H,
 		input.y / Defs.TILE_H - input.x / Defs.TILE_W).normalized()
+
+
+## Outro jogador (rede): para onde olha e se está andando.
+func set_remote_anim(facing: Vector2, moving: bool) -> void:
+	_facing = facing
+	_moving = moving

@@ -40,8 +40,19 @@ func _ready() -> void:
 	_button("Continuar", func() -> void: set_open(false))
 	_button("Salvar", _save)
 	_button("Opções", _show_options)
+	_button("Abrir para a rede (multijogador)", func() -> void:
+		if Net.is_client():
+			_status.text = "Você está no mundo de outra pessoa."
+			return
+		if Net.is_host:
+			_status.text = "Já aberto: %s  (porta %d)" % [Net.local_ips(), Net.PORT]
+			return
+		var err := Net.host()
+		_status.text = err if err != "" else "Aberto! Amigos entram com o IP %s" % Net.local_ips()
+		get_tree().paused = false)
 	_button("Salvar e voltar ao menu", func() -> void:
 		_save()
+		Net.leave()
 		get_tree().paused = false
 		Music.set_mood("")
 		get_tree().change_scene_to_file(MENU_SCENE))
@@ -69,7 +80,7 @@ func toggle() -> void:
 
 func set_open(open: bool) -> void:
 	visible = open
-	get_tree().paused = open
+	get_tree().paused = open and not Net.active # na rede o mundo não para
 	Game.ui_blocking = open
 	if _options:
 		_options.queue_free()
@@ -78,9 +89,14 @@ func set_open(open: bool) -> void:
 	if open:
 		var slot := Game.save_slot
 		_status.text = "Mundo salvo no espaço %d · salva sozinho a cada 5 min" % slot if slot >= 0 else "Este mundo ainda não tem espaço de save"
+		if Net.active:
+			_status.text += "\nRede: %d amigo(s) conectado(s)" % Net.peer_count() + ("  ·  IP %s" % Net.local_ips() if Net.is_host else "")
 
 
 func _save() -> void:
+	if Net.is_client():
+		_status.text = "O mundo é do host: ele é quem salva."
+		return
 	var slot := Game.save_slot
 	if slot < 0: # aberto direto (teste): usa o primeiro espaço livre
 		slot = SaveGame.SLOTS

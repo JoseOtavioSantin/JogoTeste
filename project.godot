@@ -21,6 +21,7 @@ Game="*res://autoload/game.gd"
 Sfx="*res://autoload/sfx.gd"
 Music="*res://autoload/music.gd"
 Drops="*res://autoload/drops.gd"
+Net="*res://autoload/net.gd"
 
 [display]
 

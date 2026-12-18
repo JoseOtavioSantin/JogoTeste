@@ -1,0 +1,279 @@
+extends Node
+## Multijogador por IP (autoload "Net"), cooperativo, com ENet.
+##
+## Quem manda no mundo é o HOST (quem abriu o jogo para a rede):
+##  - ao entrar, o cliente recebe o mundo inteiro (SaveGame.snapshot) e abre
+##    a cena do jogo;
+##  - toda ação (Game.submit_command) do cliente é aplicada na hora na tela
+##    dele (sem esperar) E mandada ao host, que confere e repassa para os
+##    outros; ações do host também são repassadas a todos;
+##  - cada um manda a própria posição ~15x por segundo; o host repassa;
+##  - de tempos em tempos o host manda o estoque do acampamento, o tempo
+##    (dia/noite) e o progresso (pesquisa, masmorras, Despertar).
+## Os bichos são de cada tela (cada um enfrenta os seus) — mais simples e
+## funciona bem para jogar junto explorando e construindo.
+
+signal status_changed(text: String)
+signal peer_joined(peer_id: int)
+signal peer_left(peer_id: int)
+## Posição/animação de outro jogador chegou.
+signal remote_moved(peer_id: int, data: Dictionary)
+
+const PORT := 24680
+const MAX_PLAYERS := 4
+const POS_RATE := 1.0 / 15.0
+const SYNC_RATE := 2.0
+
+var active := false
+var is_host := false
+var _peer: ENetMultiplayerPeer
+var _pos_t := 0.0
+var _sync_t := 0.0
+var _joining := false
+var my_name := "Explorador" ## nome ao entrar no jogo de outra pessoa
+
+
+func is_client() -> bool:
+	return active and not is_host
+
+
+## Abre o mundo atual para a rede. Devolve "" ou a mensagem de erro.
+func host(port := PORT) -> String:
+	leave()
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_server(port, MAX_PLAYERS - 1)
+	if err != OK:
+		_peer = null
+		return "Não deu para abrir a porta %d (erro %d)." % [port, err]
+	multiplayer.multiplayer_peer = _peer
+	active = true
+	is_host = true
+	Game.local_peer_id = 1
+	if not multiplayer.peer_connected.is_connected(_on_peer_connected):
+		multiplayer.peer_connected.connect(_on_peer_connected)
+		multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	status_changed.emit("Aberto na rede: %s  (porta %d)" % [local_ips(), port])
+	return ""
+
+
+## Entra no jogo de outra pessoa. O mundo chega depois (_rx_world).
+func join(ip: String, port := PORT) -> String:
+	leave()
+	_peer = ENetMultiplayerPeer.new()
+	var err := _peer.create_client(ip.strip_edges(), port)
+	if err != OK:
+		_peer = null
+		return "Não deu para conectar (erro %d)." % err
+	multiplayer.multiplayer_peer = _peer
+	active = true
+	is_host = false
+	_joining = true
+	if not multiplayer.connected_to_server.is_connected(_on_connected):
+		multiplayer.connected_to_server.connect(_on_connected)
+		multiplayer.connection_failed.connect(_on_failed)
+		multiplayer.server_disconnected.connect(_on_server_gone)
+	status_changed.emit("Conectando a %s..." % ip)
+	return ""
+
+
+func leave() -> void:
+	if _peer:
+		_peer.close()
+	_peer = null
+	multiplayer.multiplayer_peer = null
+	active = false
+	is_host = false
+	_joining = false
+	Game.local_peer_id = 1
+
+
+## IPs desta máquina na rede local (para mostrar a quem vai entrar).
+func local_ips() -> String:
+	var out: Array[String] = []
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254"):
+			out.append(a)
+	return ", ".join(out) if not out.is_empty() else "127.0.0.1"
+
+
+func peer_count() -> int:
+	return multiplayer.get_peers().size() if active else 0
+
+
+# =============================================================================
+#  Conexão
+# =============================================================================
+
+func _on_peer_connected(id: int) -> void:
+	if not is_host:
+		return
+	var st := Game.get_or_create_player(id)
+	st.display_name = "Jogador %d" % (Game.players.size())
+	if not st.placed:
+		st.grid_pos = Vector2(st.home_tile) + Vector2(randf_range(-2, 2), 3)
+		st.placed = true
+	var bytes := var_to_bytes({"seed": Game.world_seed, "play_time": Game.play_time, "body": SaveGame.snapshot(), "you": id})
+	_rx_world.rpc_id(id, bytes.compress(FileAccess.COMPRESSION_ZSTD), bytes.size())
+	# Os outros clientes ficam sabendo do novo jogador.
+	for p in multiplayer.get_peers():
+		if p != id:
+			_rx_new_player.rpc_id(p, id, st.save_data())
+	Game.notify("%s entrou no jogo." % st.display_name, Color("8fd06a"))
+	peer_joined.emit(id)
+
+
+func _on_peer_disconnected(id: int) -> void:
+	var st: PlayerState = Game.players.get(id)
+	Game.notify("%s saiu do jogo." % (st.display_name if st else "Jogador"), Color("e0a050"))
+	if is_host:
+		for p in multiplayer.get_peers():
+			_rx_player_left.rpc_id(p, id)
+	peer_left.emit(id)
+
+
+func _on_connected() -> void:
+	status_changed.emit("Conectado. Recebendo o mundo...")
+
+
+func _on_failed() -> void:
+	status_changed.emit("Não conectou. Confira o IP e se o outro jogo está aberto na rede.")
+	leave()
+
+
+func _on_server_gone() -> void:
+	leave()
+	Game.notify("A conexão com o host caiu.", Color("ff7a5a"))
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://ui/main_menu.tscn")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_world(data: PackedByteArray, size: int) -> void:
+	var d: Dictionary = bytes_to_var(data.decompress(size, FileAccess.COMPRESSION_ZSTD))
+	status_changed.emit("Montando o mundo...")
+	SaveGame.apply_snapshot(int(d["seed"]), float(d["play_time"]), d["body"])
+	Game.local_peer_id = int(d["you"])
+	Game.local_player().display_name = my_name
+	Game.save_slot = -1 # o mundo é do host: o cliente não salva
+	_joining = false
+	status_changed.emit("")
+	get_tree().change_scene_to_file("res://main.tscn")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_new_player(id: int, data: Dictionary) -> void:
+	Game.get_or_create_player(id).load_data(data)
+	peer_joined.emit(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_player_left(id: int) -> void:
+	peer_left.emit(id)
+
+
+# =============================================================================
+#  Ações (comandos)
+# =============================================================================
+
+## Chamado por Game.submit_command quando há rede.
+func send_command(cmd: Dictionary) -> void:
+	# Vai junto onde o jogador estava (as conferências de alcance usam isso).
+	var me := Game.local_player()
+	var where := {"p": me.grid_pos, "h": me.height_level, "d": me.dungeon_id}
+	if is_host:
+		for p in multiplayer.get_peers():
+			_rx_cmd_echo.rpc_id(p, cmd, 1, where)
+	else:
+		_rx_cmd.rpc_id(1, cmd, where)
+
+
+func _place(peer_id: int, where: Dictionary) -> void:
+	var st := Game.get_or_create_player(peer_id)
+	st.grid_pos = where["p"]
+	st.height_level = where["h"]
+	st.dungeon_id = where["d"]
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_cmd(cmd: Dictionary, where: Dictionary) -> void:
+	if not is_host:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	_place(sender, where)
+	if Game.apply_command(cmd, sender):
+		for p in multiplayer.get_peers():
+			if p != sender:
+				_rx_cmd_echo.rpc_id(p, cmd, sender, where)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_cmd_echo(cmd: Dictionary, peer_id: int, where: Dictionary) -> void:
+	_place(peer_id, where)
+	Game.apply_command(cmd, peer_id)
+
+
+# =============================================================================
+#  Posições e sincronia periódica
+# =============================================================================
+
+func _process(delta: float) -> void:
+	if not active or _joining or Game.chunks == null or not is_instance_valid(Game.chunks):
+		return
+	var me := Game.local_player()
+	if me == null:
+		return
+	_pos_t -= delta
+	if _pos_t <= 0.0:
+		_pos_t = POS_RATE
+		var data := {"p": me.grid_pos, "h": me.height_level, "d": me.dungeon_id, "hp": me.hp, "mhp": me.max_hp,
+			"lv": me.level, "n": me.display_name, "f": Game.get_meta("local_facing", Vector2.DOWN), "m": Game.get_meta("local_moving", false)}
+		if is_host:
+			for p in multiplayer.get_peers():
+				_rx_pos.rpc_id(p, 1, data)
+		else:
+			_rx_pos.rpc_id(1, Game.local_peer_id, data)
+	if is_host:
+		_sync_t -= delta
+		if _sync_t <= 0.0:
+			_sync_t = SYNC_RATE
+			var ws := Game.world_state.duplicate()
+			ws.erase("drops") # itens no chão são de cada tela
+			var payload := {"storage": Game.sim.storage, "time": Game.play_time, "state": ws}
+			for p in multiplayer.get_peers():
+				_rx_sync.rpc_id(p, payload)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rx_pos(peer_id: int, data: Dictionary) -> void:
+	if is_host:
+		peer_id = multiplayer.get_remote_sender_id() # não confia no id que veio
+		for p in multiplayer.get_peers():
+			if p != peer_id:
+				_rx_pos.rpc_id(p, peer_id, data)
+	if peer_id == Game.local_peer_id:
+		return
+	var st := Game.get_or_create_player(peer_id)
+	st.grid_pos = data["p"]
+	st.height_level = data["h"]
+	st.dungeon_id = data["d"]
+	st.hp = data["hp"]
+	st.max_hp = data["mhp"]
+	st.level = data["lv"]
+	st.display_name = data["n"]
+	remote_moved.emit(peer_id, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_sync(payload: Dictionary) -> void:
+	if Game.sim == null:
+		return
+	Game.sim.storage.clear()
+	var st: Dictionary = payload["storage"]
+	for item in st:
+		Game.sim.storage[int(item)] = int(st[item])
+	Game.sim.storage_changed.emit()
+	if absf(Game.play_time - float(payload["time"])) > 2.0:
+		Game.play_time = float(payload["time"])
+	var drops = Game.world_state.get("drops", {})
+	Game.world_state = payload["state"]
+	Game.world_state["drops"] = drops

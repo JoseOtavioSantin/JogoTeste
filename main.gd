@@ -62,6 +62,14 @@ func _ready() -> void:
 	player.state = state
 	chunks.y_root.add_child(player)
 
+	# Multijogador: os outros jogadores conectados.
+	if Net.active:
+		for id in multiplayer.get_peers():
+			_add_remote(id)
+	Net.peer_joined.connect(_add_remote)
+	Net.peer_left.connect(_remove_remote)
+	Net.remote_moved.connect(_on_remote_moved)
+
 	# Cavernas: teto que some ao entrar + escuridão com luz em volta do jogador.
 	cave_view = CaveView.new()
 	cave_view.name = "CaveView"
@@ -243,3 +251,33 @@ func _use_selected() -> void:
 			Sfx.play("pickup", 0.0, 0.7)
 	elif Defs.ITEM_INFO.get(item, {}).has("use"):
 		Sfx.play("ui_back")
+
+
+# --- Multijogador -------------------------------------------------------------
+
+var _remotes: Dictionary[int, Player] = {}
+
+
+func _add_remote(id: int) -> void:
+	if id == Game.local_peer_id or _remotes.has(id):
+		return
+	var p := Player.new()
+	p.name = "Player_%d" % id
+	p.state = Game.get_or_create_player(id)
+	p.is_local = false
+	chunks.y_root.add_child(p)
+	_remotes[id] = p
+
+
+func _remove_remote(id: int) -> void:
+	if _remotes.has(id):
+		_remotes[id].queue_free()
+		_remotes.erase(id)
+
+
+func _on_remote_moved(id: int, data: Dictionary) -> void:
+	if not _remotes.has(id):
+		_add_remote(id)
+	var p: Player = _remotes.get(id)
+	if p:
+		p.set_remote_anim(data["f"], data["m"])

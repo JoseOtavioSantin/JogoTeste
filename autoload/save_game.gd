@@ -49,14 +49,7 @@ static func save(slot: int) -> bool:
 		"play_time": Game.play_time, "level": me.level if me else 1,
 		"name": me.display_name if me else "Explorador",
 	}
-	var players := {}
-	for id in Game.players:
-		players[id] = Game.players[id].save_data()
-	var body := {
-		"changes": Game.changes, "revealed": Game.revealed, "ore_mined": Game.ore_mined,
-		"sim": Game.sim.save_data(), "players": players, "state": Game.world_state,
-		"creative": Game.creative,
-	}
+	var body := snapshot()
 	# Escreve num arquivo temporário e troca: um crash no meio não estraga o save.
 	var tmp := path(slot) + ".tmp"
 	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
@@ -86,9 +79,27 @@ static func load_slot(slot: int) -> bool:
 	var body = f.get_var()
 	if not (header is Dictionary and body is Dictionary):
 		return false
-	Game.start_world(int(header["seed"]))
+	apply_snapshot(int(header["seed"]), float(header.get("play_time", 0.0)), body)
 	Game.save_slot = slot
-	Game.play_time = float(header.get("play_time", 0.0))
+	return true
+
+
+## Estado inteiro do mundo (o save e o multijogador usam).
+static func snapshot() -> Dictionary:
+	var players := {}
+	for id in Game.players:
+		players[id] = Game.players[id].save_data()
+	return {
+		"changes": Game.changes, "revealed": Game.revealed, "ore_mined": Game.ore_mined,
+		"sim": Game.sim.save_data(), "players": players, "state": Game.world_state,
+		"creative": Game.creative,
+	}
+
+
+## Recria o mundo a partir de um snapshot() (a cena do jogo abre depois).
+static func apply_snapshot(seed_value: int, play_time: float, body: Dictionary) -> void:
+	Game.start_world(seed_value)
+	Game.play_time = play_time
 	var ch: Dictionary = body.get("changes", {})
 	for t in ch:
 		Game.changes[t] = ch[t]
@@ -104,7 +115,6 @@ static func load_slot(slot: int) -> bool:
 		Game.get_or_create_player(int(id)).load_data(pl[id])
 	Game.world_state = body.get("state", {})
 	Game.creative = body.get("creative", false)
-	return true
 
 
 static func delete(slot: int) -> void:
