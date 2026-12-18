@@ -66,6 +66,10 @@ func _ready() -> void:
 	if Net.active:
 		for id in multiplayer.get_peers():
 			_add_remote(id)
+	var mob_sync := MobSync.new()
+	mob_sync.name = "BichosRede"
+	mob_sync.root = chunks.y_root
+	add_child(mob_sync)
 	var chat := ChatBox.new()
 	chat.name = "Conversa"
 	add_child(chat)
@@ -187,6 +191,10 @@ func _process(_delta: float) -> void:
 	var points: Array[Vector2] = [player.position]
 	if free_camera.is_current():
 		points.append(free_camera.global_position)
+	# Host: o mundo (e os bichos) também carrega em volta dos amigos.
+	if Net.is_host:
+		for id in _remotes:
+			points.append(Game.grid_to_world(_remotes[id].state.grid_pos))
 	chunks.focus_points = points
 	# Do alto se vê mais longe: +3 tiles de visão por nível de altura.
 	fog.sight_radius = 11 + player.state.height_level * 3

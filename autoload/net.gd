@@ -313,3 +313,127 @@ func _rx_chat(who: String, text: String) -> void:
 		for p in multiplayer.get_peers():
 			if p != sender:
 				_rx_chat.rpc_id(p, who, text)
+
+
+# =============================================================================
+#  Bichos, golpes, dano e itens no chão (o host manda)
+# =============================================================================
+
+var mob_sync: Node ## MobSync da cena do jogo
+
+
+func send_mobs(peer: int, data: Dictionary) -> void:
+	_rx_mobs.rpc_id(peer, data)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rx_mobs(data: Dictionary) -> void:
+	if mob_sync and is_instance_valid(mob_sync):
+		mob_sync.apply(data)
+
+
+func send_hit(id: String, dmg: int, from: Vector2, knock: float) -> void:
+	if is_client() and id != "":
+		_rx_hit.rpc_id(1, id, dmg, from, knock)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_hit(id: String, dmg: int, from: Vector2, knock: float) -> void:
+	if is_host and mob_sync and is_instance_valid(mob_sync):
+		mob_sync.host_hit(multiplayer.get_remote_sender_id(), id, clampi(dmg, 0, 5000), from, knock)
+
+
+func send_status(id: String, kind: String, a: float, b: float) -> void:
+	if is_client() and id != "":
+		_rx_status.rpc_id(1, id, kind, a, b)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_status(id: String, kind: String, a: float, b: float) -> void:
+	if is_host and mob_sync and is_instance_valid(mob_sync):
+		mob_sync.host_status(id, kind, a, b)
+
+
+func send_xp(peer: int, xp: int) -> void:
+	if peer != Game.local_peer_id:
+		_rx_xp.rpc_id(peer, xp)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_xp(xp: int) -> void:
+	var me := Game.local_player()
+	if me:
+		me.add_xp(xp)
+
+
+## Host: um bicho dele acertou o jogador de outra tela.
+func send_hurt(peer: int, amount: int, from: Vector2) -> void:
+	_rx_hurt.rpc_id(peer, amount, from)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_hurt(amount: int, from: Vector2) -> void:
+	for n in get_tree().get_nodes_in_group("players"):
+		var pl := n as Player
+		if pl and pl.is_local:
+			pl.combat.hurt(amount, from)
+
+
+## Host: tiros e áreas dos bichos aparecem também nas outras telas (sem dano lá).
+func send_projectile(p: Dictionary) -> void:
+	for peer in multiplayer.get_peers():
+		var st: PlayerState = Game.players.get(peer)
+		if st and st.grid_pos.distance_to(p["g"]) < 30.0:
+			_rx_projectile.rpc_id(peer, p)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rx_projectile(p: Dictionary) -> void:
+	if Game.world_root == null or not is_instance_valid(Game.world_root):
+		return
+	var pr := Projectile.new()
+	pr.hostile = true
+	pr.grid_pos = p["g"]
+	pr.dir = p["d"]
+	pr.speed = p["s"]
+	pr.max_range = p["r"]
+	pr.kind = p["k"]
+	pr.color = p["c"]
+	pr.area = p["a"]
+	pr.bolt = p["b"]
+	pr.damage = 0
+	Game.world_root.add_child(pr)
+
+
+func send_hazard(at: Vector2, radius: float, delay: float, color: Color) -> void:
+	for peer in multiplayer.get_peers():
+		var st: PlayerState = Game.players.get(peer)
+		if st and st.grid_pos.distance_to(at) < 30.0:
+			_rx_hazard.rpc_id(peer, at, radius, delay, color)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rx_hazard(at: Vector2, radius: float, delay: float, color: Color) -> void:
+	if Game.world_root and is_instance_valid(Game.world_root):
+		Hazard.spawn(Game.world_root, at, radius, delay, 0, color)
+
+
+## Itens no chão: só o host cria; o cliente pede (a sacola de quando morre).
+func send_drop(id: int, entry: Dictionary) -> void:
+	for peer in multiplayer.get_peers():
+		_rx_drop.rpc_id(peer, id, entry)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rx_drop(id: int, entry: Dictionary) -> void:
+	Drops.data()[id] = entry
+
+
+func request_drop(pos: Vector2, items: Dictionary, kind: String) -> void:
+	_rx_drop_request.rpc_id(1, pos, items, kind)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_drop_request(pos: Vector2, items: Dictionary, kind: String) -> void:
+	if is_host:
+		Drops.spawn(pos, items, kind)

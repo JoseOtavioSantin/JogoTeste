@@ -44,6 +44,8 @@ func _on_unloaded(cc: Vector2i) -> void:
 
 
 func _on_loaded(cc: Vector2i) -> void:
+	if Net.is_client():
+		return # no multijogador os bichos vêm do host (MobSync)
 	if _by_chunk.has(cc):
 		return
 	var chunk: Chunk = chunks.loaded[cc]

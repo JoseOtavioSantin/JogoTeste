@@ -67,6 +67,10 @@ var on_death: Callable
 ## Ataque à base: anda até raid_target (o acampamento) e rouba do estoque.
 var raid := false
 var raid_target := Vector2.ZERO
+## Rede: no cliente o bicho é um "boneco" que só copia o que o host manda.
+var puppet := false
+var net_id := ""
+var _net_target := Vector2.ZERO
 
 
 func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
@@ -102,6 +106,15 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 		return
 	if attacker:
 		dmg = maxi(1, int(round(dmg * attacker.damage_mult())))
+	if puppet: # cliente: mostra o golpe e manda para o host aplicar
+		_flash = 1.0
+		_show_hp = 3.0
+		Sfx.play_at("hit", position)
+		CombatFx.puff(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5), Color(1.0, 0.9, 0.6), 6, 60.0, false)
+		if Settings.get_value("numeros_dano"):
+			CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, Color("fff2d8"), 0, 0, 0, str(dmg))
+		Net.send_hit(net_id, dmg, from, knock)
+		return
 	hp -= dmg
 	_flash = 1.0
 	Sfx.play_at("hit", position)
@@ -130,10 +143,16 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 
 
 func slow(seconds: float) -> void:
+	if puppet:
+		Net.send_status(net_id, "slow", seconds, 0.0)
+		return
 	_slow_t = maxf(_slow_t, seconds)
 
 
 func stun(seconds: float) -> void:
+	if puppet:
+		Net.send_status(net_id, "stun", seconds, 0.0)
+		return
 	_stun_t = maxf(_stun_t, seconds)
 
 
@@ -144,7 +163,7 @@ func _physics_process(delta: float) -> void:
 	_stun_t = maxf(_stun_t - delta, 0.0)
 	_attack_t = maxf(_attack_t - delta, 0.0)
 	_lunge = maxf(_lunge - delta * 4.0, 0.0)
-	if _poison_t > 0.0 and not _dead:
+	if _poison_t > 0.0 and not _dead and not puppet:
 		_poison_t -= delta
 		_poison_acc += _poison_dps * delta
 		if _poison_acc >= 1.0:
@@ -157,6 +176,9 @@ func _physics_process(delta: float) -> void:
 		if _death_t >= 0.5:
 			queue_free()
 		queue_redraw()
+		return
+	if puppet:
+		_puppet_step(delta)
 		return
 	# Empurrão do golpe (rápido, respeitando paredes).
 	if _knock.length_squared() > 0.0001:
@@ -429,6 +451,9 @@ func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
 # ===========================================================================
 
 func poison(dps: float, seconds: float, by: PlayerState) -> void:
+	if puppet:
+		Net.send_status(net_id, "poison", dps, seconds)
+		return
 	_poison_dps = maxf(_poison_dps, dps)
 	_poison_t = maxf(_poison_t, seconds)
 	_poison_by = by
@@ -669,3 +694,50 @@ func _raid_steal() -> void:
 	_dead = true
 	remove_from_group("creatures")
 	queue_free()
+
+
+# --- Rede -------------------------------------------------------------------
+
+## Host: o que o cliente precisa para desenhar o bicho.
+func net_state() -> Array:
+	return [type, level, grid_pos, hp, max_hp, _facing, _moving, _lunge > 0.5]
+
+
+## Cliente: aplica o que veio do host.
+func net_apply(a: Array) -> void:
+	_net_target = a[2]
+	if int(a[3]) < hp:
+		_flash = maxf(_flash, 0.6)
+		_show_hp = 3.0
+	hp = a[3]
+	max_hp = a[4]
+	_facing = a[5]
+	_moving = a[6]
+	if a[7]:
+		_lunge = 1.0
+
+
+## Cliente: o host disse que morreu.
+func net_die() -> void:
+	if _dead:
+		return
+	_dead = true
+	hp = 0
+	remove_from_group("creatures")
+	Sfx.play_at("enemy_die", position)
+
+
+func _puppet_step(delta: float) -> void:
+	var to := _net_target - grid_pos
+	if to.length() > 4.0:
+		grid_pos = _net_target
+	else:
+		grid_pos += to * minf(1.0, delta * 12.0)
+	if _moving:
+		_walk_time += delta
+	position = Game.grid_to_world(grid_pos)
+	var seen := Game.chunks.reveal_all or Game.is_revealed(Vector2i(grid_pos.round()))
+	_fade = move_toward(_fade, 1.0 if seen else 0.0, delta * 3.0)
+	visible = _fade > 0.0
+	modulate.a = _fade
+	queue_redraw()

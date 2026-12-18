@@ -22,10 +22,18 @@ func data() -> Dictionary:
 
 ## Põe itens no chão. items = {Defs.Item: quantidade}. Devolve o id.
 func spawn(pos: Vector2, items: Dictionary, kind := "loot") -> int:
+	if Net.is_client():
+		# Quem cria itens no chão é o host (ele manda para todos). A sacola
+		# de quando o cliente morre é pedida a ele.
+		if kind == "bag":
+			Net.request_drop(pos, items, kind)
+		return -1
 	var d := data()
 	var id := int(Game.world_state.get("next_drop", 1))
 	Game.world_state["next_drop"] = id + 1
 	d[id] = {"pos": pos, "items": items.duplicate(), "time": Game.play_time, "kind": kind}
+	if Net.is_host:
+		Net.send_drop(id, d[id])
 	return id
 
 

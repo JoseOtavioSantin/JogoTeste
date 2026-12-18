@@ -430,8 +430,11 @@ func _update_inside(delta: float) -> void:
 	_boss_check -= delta
 	if _boss_check <= 0.0:
 		_boss_check = 1.0
-		if not boss_dead and (_boss == null or not is_instance_valid(_boss)):
-			_spawn_boss()
+		if not boss_dead and (_boss == null or not is_instance_valid(_boss) or _boss.is_dead()):
+			if Net.is_client():
+				_boss = _find_boss(_inside_id) # o chefe vem do host
+			else:
+				_spawn_boss()
 	_near_exit = false
 	for e in _exits:
 		if state.grid_pos.distance_to(e) <= CommandProcessor.EXIT_REACH:
@@ -453,6 +456,10 @@ func _update_inside(delta: float) -> void:
 func _spawn_boss() -> void:
 	if _dungeon.is_empty() or DungeonState.boss_dead(_dungeon["id"]):
 		return
+	var existing := _find_boss(_dungeon["id"]) # o host pode já ter criado (amigo lá dentro)
+	if existing:
+		_boss = existing
+		return
 	var lay := DungeonLayouts.get_layout(_dungeon["theme"])
 	var info := DungeonLayouts.theme_info(_dungeon["theme"])
 	_boss = Boss.new()
@@ -464,4 +471,12 @@ func _spawn_boss() -> void:
 func active_boss() -> Boss:
 	if _boss and is_instance_valid(_boss) and _boss.awake and not _boss.is_dead():
 		return _boss
+	return null
+
+
+func _find_boss(id: String) -> Boss:
+	for n in get_tree().get_nodes_in_group("bosses"):
+		var b := n as Boss
+		if b and not b.is_dead() and b.dungeon.get("id", "") == id:
+			return b
 	return null

@@ -92,6 +92,9 @@ func _dmg_boss(mult := 1.0) -> int:
 func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> void:
 	if _vanish > 0.5:
 		return
+	if puppet:
+		super(dmg, from, knock, attacker)
+		return
 	if not awake:
 		_wake()
 	super(dmg, from, knock * 0.08, attacker)
@@ -134,6 +137,10 @@ func _physics_process(delta: float) -> void:
 		if _death_t >= 1.5:
 			queue_free()
 		queue_redraw()
+		return
+	if puppet:
+		_puppet_step(delta)
+		modulate.a = minf(modulate.a, 1.0 - _vanish)
 		return
 	if _poison_t > 0.0:
 		_poison_t -= delta
@@ -365,3 +372,33 @@ func _draw() -> void:
 		var w := font.get_string_size(boss_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 		draw_string_outline(font, Vector2(-w / 2.0, -h - 6.0), boss_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, Color(0, 0, 0, 0.85))
 		draw_string(font, Vector2(-w / 2.0, -h - 6.0), boss_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f0c060"))
+
+
+# --- Rede -------------------------------------------------------------------
+
+func net_state() -> Array:
+	var a := super()
+	a.append_array(["B", dungeon["id"], awake, enraged, _vanish])
+	return a
+
+
+func net_apply(a: Array) -> void:
+	super(a)
+	if a.size() < 13:
+		return
+	if a[10] and not awake:
+		_wake()
+	if a[11] and not enraged:
+		enraged = true
+		Game.notify("%s está furioso!" % boss_name, Color("ff7a5a"))
+		Sfx.play_at("roar", position, 0.0, 1.2)
+	_vanish = a[12]
+
+
+func net_die() -> void:
+	if _dead:
+		return
+	super()
+	Game.notify("%s foi derrotado!  O portal se abriu." % boss_name, Color("8fe06a"))
+	Sfx.play("levelup")
+	Game.shake(10.0)

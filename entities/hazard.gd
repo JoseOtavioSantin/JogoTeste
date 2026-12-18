@@ -20,6 +20,8 @@ static func spawn(parent: Node, at: Vector2, p_radius: float, p_delay: float, p_
 	h.damage = p_damage
 	h.color = p_color
 	parent.add_child(h)
+	if p_damage > 0 and Net.is_host:
+		Net.send_hazard(at, p_radius, p_delay, p_color)
 	return h
 
 

@@ -162,7 +162,7 @@ Tudo das seções 2 a 5 foi feito, com estas escolhas: **3 espaços de save**, *
 Ainda fica para depois:
 
 - **Gerar o .exe**: o preset "Windows" já existe (`export_presets.cfg`); falta baixar os *export templates* do Godot 4.8 (Editor → Gerenciar modelos de exportação) e exportar para `build/`.
-- **Bichos sincronizados na rede**: hoje cada jogador enfrenta os bichos na própria tela; construções, minério, estoque, tempo e progresso são compartilhados.
+- ~~Bichos sincronizados na rede~~ (feito: o host controla bichos, chefes, tiros e itens no chão).
 - **Arte**: sprites dos monstros novos e kits das outras 5 masmorras (os prompts estão na conversa); por enquanto são desenhados em código.
 
 ## 7. Decisões que dependem de você

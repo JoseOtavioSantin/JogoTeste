@@ -34,6 +34,8 @@ var _t := 0.0
 
 func _ready() -> void:
 	position = Game.grid_to_world(grid_pos)
+	if hostile and damage > 0 and Net.is_host:
+		Net.send_projectile({"g": grid_pos, "d": dir, "s": speed, "r": max_range, "k": kind, "c": color, "a": area, "b": bolt})
 
 
 func _physics_process(delta: float) -> void:

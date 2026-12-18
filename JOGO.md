@@ -49,7 +49,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 
 - **Menu inicial:** continuar, novo jogo (nome, seed, modo criativo), carregar, entrar no jogo de um amigo, opções.
 - **Save:** 3 espaços. Salva sozinho a cada 5 minutos e ao fechar a janela.
-- **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Cada um enfrenta os bichos na própria tela.
+- **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Os bichos, chefes e itens no chão também: o host controla e todos veem os mesmos.
 
 ---
 
@@ -153,7 +153,7 @@ Feito: tudo do [PROJETO.md](PROJETO.md) (save, menus, som, masmorras completas, 
 
 Próximos passos:
 - [ ] Sprites dos monstros novos e kits das outras 5 masmorras
-- [ ] Bichos sincronizados na rede
+- [x] Bichos sincronizados na rede
 - [ ] Gerar o .exe (falta baixar os export templates do Godot)
 
 ---

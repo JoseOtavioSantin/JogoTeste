@@ -34,7 +34,7 @@ func raids_done() -> int:
 
 
 func _process(delta: float) -> void:
-	if Game.sim == null or get_tree().paused:
+	if Game.sim == null or get_tree().paused or Net.is_client():
 		return
 	_machines_t -= delta
 	if _machines_t <= 0.0:

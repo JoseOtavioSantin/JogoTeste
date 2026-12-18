@@ -293,8 +293,13 @@ func _say(text: String, col: Color) -> void:
 
 ## Um bicho acertou o jogador. Devolve false se estava invencível.
 func hurt(amount: int, from: Vector2) -> bool:
+	if amount <= 0:
+		return false # tiro/área "de enfeite" (veio do host, o dano chega à parte)
 	if not player.is_local:
-		return false # o outro jogador apanha na tela dele
+		if Net.is_host:
+			Net.send_hurt(player.state.peer_id, amount, from) # apanha na tela dele
+			return true
+		return false
 	if _invuln > 0.0 or is_dashing() or player.is_rolling():
 		return false
 	amount = maxi(1, int(round(amount * (1.0 - player.state.defense()))))
