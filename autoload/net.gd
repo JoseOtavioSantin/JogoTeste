@@ -92,7 +92,12 @@ func local_ips() -> String:
 	var out: Array[String] = []
 	for a in IP.get_local_addresses():
 		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254"):
-			out.append(a)
+			if a.begins_with("26."):
+				out.append(a + " (Radmin)")
+			elif a.begins_with("192.168.") or a.begins_with("10."):
+				out.append(a + " (mesma casa)")
+			else:
+				out.append(a)
 	return ", ".join(out) if not out.is_empty() else "127.0.0.1"
 
 
