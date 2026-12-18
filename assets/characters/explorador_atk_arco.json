@@ -1,0 +1,17 @@
+{
+  "anchor_x": 51.7,
+  "anchor_y": 85.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 85,
+  "frame_w": 104,
+  "origem": "Personagem/Arco.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.476
+}

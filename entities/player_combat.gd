@@ -1,0 +1,475 @@
+class_name PlayerCombat
+extends Node2D
+## Combate do jogador: mira com o mouse, ataca com a arma na mão.
+##
+## Qual arma: a do slot selecionado da barra rápida (slot vazio = mão livre).
+## Clique esquerdo numa jazida ao alcance minera; fora disso, ataca.
+## Especial: clique direito (sem construção embaixo do mouse) ou Q.
+##
+## Também cuida de levar dano: piscar, invencível por um instante e, se a
+## vida acabar, voltar ao acampamento.
+##
+## Este nó é filho do Player e desenha a arma na mão, a barra de carga do arco
+## e o "flash" de dano.
+
+const HURT_INVULN := 0.6 ## s sem levar dano depois de um golpe
+const DASH_SPEED := 18.0 ## tiles/s
+const SWING_TIME := 0.2
+
+var player: Player
+
+var _cooldown := 0.0
+var _special_cd := 0.0
+var _swing := 0.0 ## 0..1 animação do golpe (1 = acabou)
+var _anim := 1.0 ## 0..1 animação do corpo atacando (sprite sheet)
+var _anim_time := 0.3
+
+## Animação do explorador atacando com cada arma (assets/characters/explorador_<nome>).
+const ATTACK_ANIM := {
+	Defs.Item.ESPADA: "atk_espada",
+	Defs.Item.ARCO: "atk_arco",
+	Defs.Item.CAJADO: "atk_cajado",
+	Defs.Item.MACHADO: "atk_machado",
+}
+var _aim := Vector2.RIGHT ## direção da mira, na grade
+var _charging := false
+var _charge := 0.0
+var _dash_left := 0.0
+var _dash_dir := Vector2.ZERO
+var _dash_hit: Array[Creature] = []
+var _invuln := 0.0
+var _flash := 0.0
+
+
+func _ready() -> void:
+	player.add_to_group("players")
+	_swing = 1.0
+
+
+## A arma em uso (Defs.Item) ou NONE.
+func weapon() -> int:
+	var st := player.state
+	var held := st.slot_item[st.selected_slot]
+	return held if Defs.is_weapon(held) else Defs.Item.NONE
+
+
+## A arma está na barra rápida selecionada (modo "só ataque")?
+func weapon_in_hand() -> bool:
+	return Defs.is_weapon(player.state.slot_item[player.state.selected_slot])
+
+
+func is_dashing() -> bool:
+	return _dash_left > 0.0
+
+
+func _physics_process(delta: float) -> void:
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	_special_cd = maxf(_special_cd - delta, 0.0)
+	_swing = minf(_swing + delta / SWING_TIME, 1.0)
+	_anim = minf(_anim + delta / _anim_time, 1.0)
+	_invuln = maxf(_invuln - delta, 0.0)
+	_flash = maxf(_flash - delta * 4.0, 0.0)
+	player.state.regen_mana(delta)
+	position = player._draw_offset
+	# Nas costas: atrás do corpo (menos olhando para cima, quando as costas
+	# ficam viradas para a câmera).
+	show_behind_parent = on_back() and player._sprite_row() != 1
+	if _dash_left > 0.0:
+		_do_dash(delta)
+	if player.is_local:
+		_local_input(delta)
+	queue_redraw()
+
+
+func _local_input(delta: float) -> void:
+	var w := weapon()
+	var blocked := Game.ui_blocking or Game.build_tool_active \
+		or get_viewport().gui_get_hovered_control() != null
+	if w == Defs.Item.NONE or blocked:
+		_charging = false
+		_charge = 0.0
+		return
+	_aim = _mouse_dir()
+	var info: Dictionary = Defs.WEAPON_INFO[w]
+
+	# Ataque principal (segurar = repete quando o tempo de recarga acaba).
+	var mining_here := player.can_mine_hover # jazida ao alcance: o clique minera
+	if Input.is_action_pressed("minerar") and not mining_here and _cooldown <= 0.0 and not is_dashing():
+		_attack(w, info["attack"])
+
+	# Especial.
+	var sp: Dictionary = info["special"]
+	var want_special := Input.is_action_pressed("especial") \
+		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Game.sim.building_at(player.hover_tile) == null)
+	if sp["type"] == "charge":
+		if want_special and _special_cd <= 0.0:
+			_charging = true
+			_charge = minf(_charge + delta / sp["charge_time"], 1.0)
+			player._facing = BuildingRenderer.iso(_aim)
+		elif _charging:
+			_charging = false
+			if _charge >= 0.3:
+				_fire_charged(sp)
+			_charge = 0.0
+	elif want_special and _special_cd <= 0.0 and not is_dashing():
+		_special(sp)
+
+
+## Direção (na grade) do jogador até o mouse.
+func _mouse_dir() -> Vector2:
+	var m := player.get_global_mouse_position()
+	var g := _world_to_grid(m)
+	var d := g - player.state.grid_pos
+	return d.normalized() if d.length_squared() > 0.0001 else _aim
+
+
+static func _world_to_grid(w: Vector2) -> Vector2:
+	var a := w.x / (Defs.TILE_W * 0.5) - 1.0 # x - y
+	var b := w.y / (Defs.TILE_H * 0.5) - 1.0 # x + y
+	return Vector2((a + b) / 2.0, (b - a) / 2.0)
+
+
+# ===========================================================================
+#  Ataques
+# ===========================================================================
+
+func _attack(w: int, a: Dictionary) -> void:
+	var mana: float = a.get("mana", 0)
+	if mana > 0 and not player.state.spend_mana(mana):
+		_say("Sem mana", Color("6a9aff"))
+		_cooldown = 0.3
+		return
+	_cooldown = a["cooldown"]
+	_swing = 0.0
+	_start_anim()
+	player._facing = BuildingRenderer.iso(_aim)
+	if a["kind"] == "melee":
+		var range_t: float = a["range"]
+		var half := deg_to_rad(a["arc"]) / 2.0
+		for c in _creatures():
+			var to: Vector2 = c.grid_pos - player.state.grid_pos
+			if to.length() <= range_t + 0.3 and absf(_aim.angle_to(to)) <= half:
+				c.take_hit(a["damage"], player.state.grid_pos, a["knock"], player.state)
+		var col := Color("e8ecf4") if w == Defs.Item.ESPADA else Color("d8b080")
+		CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, col,
+			range_t * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(a["arc"]))
+	else:
+		var p := Projectile.new()
+		p.grid_pos = player.state.grid_pos + _aim * 0.4
+		p.dir = _aim
+		p.speed = a["speed"]
+		p.max_range = a["range"]
+		p.damage = a["damage"]
+		p.knock = a["knock"]
+		p.area = a.get("area", 0.0)
+		p.owner_state = player.state
+		if w == Defs.Item.CAJADO:
+			p.kind = Projectile.Kind.ORB
+			p.color = Color("b07ae8")
+		else:
+			p.color = Color("e05a4a")
+		player.get_parent().add_child(p)
+
+
+func _fire_charged(sp: Dictionary) -> void:
+	_special_cd = sp["cooldown"]
+	_swing = 0.0
+	_start_anim()
+	var p := Projectile.new()
+	p.grid_pos = player.state.grid_pos + _aim * 0.4
+	p.dir = _aim
+	p.speed = sp["speed"]
+	p.max_range = sp["range"]
+	p.damage = int(round(lerpf(sp["damage"] * 0.4, sp["damage"], _charge)))
+	p.knock = 0.4
+	p.pierce = _charge >= 0.99
+	p.color = Color("f0c860")
+	p.owner_state = player.state
+	player.get_parent().add_child(p)
+
+
+func _special(sp: Dictionary) -> void:
+	var mana: float = sp.get("mana", 0)
+	if mana > 0 and not player.state.spend_mana(mana):
+		_say("Sem mana", Color("6a9aff"))
+		return
+	_special_cd = sp["cooldown"]
+	_swing = 0.0
+	_start_anim()
+	var here := player.state.grid_pos
+	match sp["type"]:
+		"dash":
+			_dash_left = sp["dist"]
+			_dash_dir = _aim
+			_dash_hit.clear()
+			player._facing = BuildingRenderer.iso(_aim)
+		"frost":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= sp["radius"]:
+					c.take_hit(sp["damage"], here, 0.3, player.state)
+					c.slow(sp["slow_time"])
+			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), sp["radius"] * Defs.TILE_W * 0.5)
+		"slam":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= sp["radius"]:
+					c.take_hit(sp["damage"], here, 0.8, player.state)
+					c.stun(sp["stun_time"])
+			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), sp["radius"] * Defs.TILE_W * 0.5)
+
+
+func _do_dash(delta: float) -> void:
+	var step := minf(DASH_SPEED * delta, _dash_left)
+	var before := player.state.grid_pos
+	player._move(_dash_dir * step)
+	_dash_left -= step
+	if player.state.grid_pos.distance_squared_to(before) < 0.0001:
+		_dash_left = 0.0 # bateu em algo
+	var sp: Dictionary = Defs.WEAPON_INFO[Defs.Item.ESPADA]["special"]
+	for c in _creatures():
+		if not _dash_hit.has(c) and c.grid_pos.distance_to(player.state.grid_pos) <= 1.0:
+			c.take_hit(sp["damage"], player.state.grid_pos, 0.6, player.state)
+			_dash_hit.append(c)
+
+
+func _creatures() -> Array[Creature]:
+	var out: Array[Creature] = []
+	for n in get_tree().get_nodes_in_group("creatures"):
+		var c := n as Creature
+		if c and not c.is_dead():
+			out.append(c)
+	return out
+
+
+func _say(text: String, col: Color) -> void:
+	CombatFx.spawn(player.get_parent(), player.visual_position() + Vector2(0, -10), CombatFx.Kind.NUMBER, col, 0, 0, 0, text)
+
+
+# ===========================================================================
+#  Levar dano
+# ===========================================================================
+
+## Um bicho acertou o jogador. Devolve false se estava invencível.
+func hurt(amount: int, from: Vector2) -> bool:
+	if _invuln > 0.0 or is_dashing():
+		return false
+	_invuln = HURT_INVULN
+	_flash = 1.0
+	CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.NUMBER, Color("ff6a5a"), 0, 0, 0, "-%d" % amount)
+	# empurrãozinho para longe do bicho
+	var away := player.state.grid_pos - from
+	if away.length_squared() > 0.0001:
+		player._move(away.normalized() * 0.35)
+	if player.state.take_damage(amount):
+		_respawn()
+	return true
+
+
+## Vida zerou: volta ao acampamento com a vida cheia.
+## (Deixar os itens no lugar da morte vem numa próxima etapa.)
+func _respawn() -> void:
+	var st := player.state
+	st.grid_pos = Vector2(st.home_tile)
+	st.dungeon_id = "" # morreu na masmorra: volta lá para cima
+	st.height_level = 0
+	st.hp = st.max_hp
+	st.mana = st.max_mana
+	st.stats_changed.emit()
+	_invuln = 2.0
+	_dash_left = 0.0
+	player._height_visual = 0.0
+	player._update_position()
+	_say("Você desmaiou e voltou ao acampamento", Color("ffd27a"))
+
+
+# ===========================================================================
+#  Desenho: arma na mão, carga do arco, flash de dano
+# ===========================================================================
+
+func _draw() -> void:
+	var w := weapon()
+	if _flash > 0.0:
+		# brilho vermelho em volta do boneco
+		draw_circle(Vector2(0, -14), 13.0, Color(1, 0.2, 0.15, 0.3 * _flash))
+	if w == Defs.Item.NONE or player.is_mining:
+		return
+	if attack_sheet():
+		return # a arma já está desenhada na animação do corpo
+	if hold_sheet(player._moving):
+		return # pose segurando a arma: já vem desenhada no corpo
+	if on_back():
+		# Andando sem arte de "andar com arma": arma presa nas costas, na
+		# diagonal, com a ponta/cabeça aparecendo por cima do ombro.
+		var sd := 1.0 if player._facing.x >= 0.0 else -1.0
+		_draw_art(w, Vector2(-sd * 3.0, -7), Vector2(-sd * 0.55, -1).normalized(), Vector2.ZERO, true)
+		return
+	var s := BuildingRenderer.iso(_aim).normalized()
+	var side := 1.0 if player._facing.x >= 0.0 else -1.0
+	var hand := Vector2(side * 5.0, -11)
+	# Golpe: a arma gira de um lado ao outro da mira.
+	var dir := s
+	if _swing < 1.0:
+		dir = s.rotated(lerpf(-1.1, 1.1, _swing) * side)
+	elif not _charging:
+		# parada: arma baixada ao lado do corpo, apontando para a frente
+		match w:
+			Defs.Item.CAJADO, Defs.Item.MACHADO:
+				dir = Vector2(side * 0.25, -1).normalized() # em pé, cabeça para cima
+				hand = Vector2(side * 8.0, -4)
+			Defs.Item.ARCO:
+				dir = Vector2(side, 0) # arco na vertical
+				hand = Vector2(side * 5.0, -11)
+			_:
+				dir = Vector2(side, 0.75).normalized()
+				hand = Vector2(side * 6.0, -8)
+	if not _draw_art(w, hand, dir, s):
+		_draw_code_weapon(w, hand, dir, s)
+	if _charging:
+		var r := Rect2(Vector2(-10, -36), Vector2(20, 3))
+		draw_rect(r, Color(0, 0, 0, 0.6))
+		var col := Color("f0c860") if _charge >= 0.99 else Color("e0e0e0")
+		draw_rect(Rect2(r.position, Vector2(r.size.x * _charge, r.size.y)), col)
+
+
+## Tamanho na mão e ponto de apoio (onde a mão segura, em fração do quadro).
+## A arte vem na diagonal: cabo embaixo-esquerda, ponta em cima-direita.
+const HOLD := {
+	Defs.Item.ESPADA: {"scale": 0.72, "pivot": Vector2(0.16, 0.84)},
+	Defs.Item.ARCO: {"scale": 0.75, "pivot": Vector2(0.5, 0.5)},
+	Defs.Item.CAJADO: {"scale": 0.85, "pivot": Vector2(0.3, 0.7)},
+	Defs.Item.MACHADO: {"scale": 0.75, "pivot": Vector2(0.2, 0.8)},
+}
+
+
+## Desenha a arma com a arte (assets/items). false se não houver arte.
+func _draw_art(w: int, hand: Vector2, dir: Vector2, aim_s: Vector2, back := false) -> bool:
+	var sh := UiStyle.item_sheet()
+	var frame: int = Defs.ITEM_INFO[w].get("art", -1)
+	if sh == null or frame < 0 or not HOLD.has(w):
+		return false
+	var hold: Dictionary = HOLD[w]
+	var fw := float(sh.frame_w)
+	var fh := float(sh.frame_h)
+	var size: Vector2 = Vector2(fw, fh) / float(sh.detail) * float(hold["scale"])
+	# O eixo da arte aponta para (1, -1): gira para apontar em "dir".
+	var rot := dir.angle() + PI / 4.0
+	if w == Defs.Item.ARCO and not back:
+		# Arco fica atravessado em relação à mira.
+		var bow_dir := aim_s if (_charging or _swing < 1.0) else dir
+		rot = bow_dir.angle() + PI / 4.0 - PI / 2.0
+		hand += bow_dir * 3.0
+	draw_set_transform(hand, rot, Vector2.ONE)
+	var pivot: Vector2 = hold["pivot"] * size
+	draw_texture_rect_region(sh.texture, Rect2(-pivot, size), Rect2(frame * fw, 0, fw, fh))
+	draw_set_transform(Vector2.ZERO)
+	return true
+
+
+func _draw_code_weapon(w: int, hand: Vector2, dir: Vector2, s: Vector2) -> void:
+	match w:
+		Defs.Item.ESPADA:
+			draw_line(hand, hand + dir * 3.0, Color("6b4428"), 2.0)
+			draw_line(hand + dir * 3.0 + dir.orthogonal() * 2.5, hand + dir * 3.0 - dir.orthogonal() * 2.5, Color("c9a040"), 1.5)
+			draw_line(hand + dir * 3.0, hand + dir * 13.0, Color("c8ccd4"), 2.0)
+			draw_line(hand + dir * 3.5, hand + dir * 12.0, Color("f4f6fa"), 0.8)
+		Defs.Item.MACHADO:
+			draw_line(hand - dir * 2.0, hand + dir * 12.0, Color("7a5232"), 2.0)
+			var head := hand + dir * 10.0
+			draw_colored_polygon(PackedVector2Array([head, head + dir.orthogonal() * 5.0 + dir * 2.0, head + dir.orthogonal() * 4.0 - dir * 3.0]), Color("9a8a7a"))
+		Defs.Item.CAJADO:
+			draw_line(hand - dir * 4.0, hand + dir * 12.0, Color("7a5232"), 2.0)
+			var orb := hand + dir * 13.0
+			draw_circle(orb, 3.5, Color(0.7, 0.5, 0.95, 0.35))
+			draw_circle(orb, 2.2, Color("b07ae8"))
+		Defs.Item.ARCO:
+			var bow_dir := s if (_charging or _swing < 1.0) else dir
+			var c := hand + bow_dir * 4.0
+			var pts := PackedVector2Array()
+			for i in 9:
+				var a := lerpf(-1.2, 1.2, i / 8.0)
+				pts.append(c + bow_dir.rotated(a) * 6.0 - bow_dir * 3.0)
+			draw_polyline(pts, Color("a8743a"), 1.6)
+			var pull := 3.0 * _charge
+			draw_line(pts[0], c - bow_dir * (3.0 + pull), Color("e8e0d0"), 0.8)
+			draw_line(pts[-1], c - bow_dir * (3.0 + pull), Color("e8e0d0"), 0.8)
+
+
+# ===========================================================================
+#  Animação do corpo atacando
+# ===========================================================================
+
+## Duração da animação: acompanha o tempo de recarga da arma (machado lento,
+## espada rápida), entre 0,25 e 0,5 s.
+func _start_anim() -> void:
+	var w := weapon()
+	var cd := 0.4
+	if w != Defs.Item.NONE:
+		cd = Defs.WEAPON_INFO[w]["attack"]["cooldown"]
+	_anim_time = clampf(cd * 0.8, 0.25, 0.5)
+	_anim = 0.0
+
+
+## Sprite sheet do corpo atacando, se estiver atacando agora (senão null).
+func attack_sheet() -> CharacterSheet:
+	var w := weapon()
+	if not ATTACK_ANIM.has(w):
+		return null
+	if _anim >= 1.0 and not _charging and not is_dashing():
+		return null
+	return CharacterSheet.get_anim(ATTACK_ANIM[w])
+
+
+## Quadro (coluna) da animação: 0 preparo, 1 golpe, 2 continuação, 3 volta.
+## Carregando o arco fica no quadro 1 (corda puxada); investida, no golpe.
+func attack_col() -> int:
+	if _charging:
+		return 1
+	if is_dashing():
+		return 1
+	return mini(int(_anim * 4.0), 3)
+
+
+# ===========================================================================
+#  Pose com a arma (parado / andando)
+# ===========================================================================
+
+## Quadro da animação de ataque usado como pose PARADO, segurando a arma.
+## (O 1º quadro do machado é o machado acima da cabeça; o último é a pose de
+## segurar.)
+const HOLD_FRAME := {
+	Defs.Item.ESPADA: 0,
+	Defs.Item.ARCO: 0,
+	Defs.Item.CAJADO: 0,
+	Defs.Item.MACHADO: 3,
+}
+
+
+## Folha do corpo segurando a arma: andando usa "explorador_andar_<arma>" (se
+## existir); parado usa um quadro da animação de ataque. null = sem pose.
+func hold_sheet(moving: bool) -> CharacterSheet:
+	var w := weapon()
+	if not ATTACK_ANIM.has(w) or player.is_mining:
+		return null
+	if moving:
+		var path: String = CharacterSheet.DEFAULT_PATH + "_andar_" + ATTACK_ANIM[w].trim_prefix("atk_")
+		if ResourceLoader.exists(path + ".png"):
+			return CharacterSheet.get_cached(path)
+		# Sem arte de andar: usa a pose parada (o Player faz um balanço de passo).
+	return CharacterSheet.get_anim(ATTACK_ANIM[w])
+
+
+func hold_col() -> int:
+	return HOLD_FRAME.get(weapon(), 0)
+
+
+## Andando, sem atacar e sem arte de "andar com a arma": a arma vai nas costas.
+func on_back() -> bool:
+	return weapon() != Defs.Item.NONE and player._moving and not player.is_mining \
+		and attack_sheet() == null and hold_sheet(true) == null
+
+
+## Existe a arte "explorador_andar_<arma>" para a arma atual?
+func has_walk_art() -> bool:
+	var w := weapon()
+	if not ATTACK_ANIM.has(w):
+		return false
+	return ResourceLoader.exists(CharacterSheet.DEFAULT_PATH + "_andar_" + ATTACK_ANIM[w].trim_prefix("atk_") + ".png")

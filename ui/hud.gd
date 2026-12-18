@@ -1,0 +1,261 @@
+class_name Hud
+extends CanvasLayer
+## HUD do jogador local:
+##   - canto superior esquerdo: retrato, nome, nível, barras de vida e XP;
+##   - canto superior direito: minimapa em losango + coordenadas e bioma;
+##   - embaixo no centro: barra rápida (teclas 1..8) e nome do item escolhido;
+##   - à direita: avisos de coleta ("+3 Minério de cobre").
+## Só LÊ o PlayerState; o que muda o inventário passa por comandos.
+
+const TOAST_TIME := 2.5 ## segundos que um aviso de coleta fica na tela
+
+var state: PlayerState
+
+var _status: StatusBox
+var _hotbar_panel := PanelContainer.new()
+var _selected_label := Label.new()
+var _selected_timer := 0.0
+var _toasts := VBoxContainer.new()
+var _coords := Label.new()
+## Defs.Item -> {"label": Label, "count": int, "time": float}
+var _toast_rows: Dictionary = {}
+var _storage_row := HBoxContainer.new()
+var _prompt := Label.new()
+
+
+func _ready() -> void:
+	var root := Control.new()
+	root.theme = UiStyle.theme()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# --- Status (canto superior esquerdo) ---
+	var status_panel := PanelContainer.new()
+	status_panel.position = Vector2(12, 12)
+	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(status_panel)
+	_status = StatusBox.new()
+	_status.state = state
+	status_panel.add_child(_status)
+
+	# --- Minimapa (canto superior direito) ---
+	var map_panel := PanelContainer.new()
+	map_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	map_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	map_panel.position = Vector2(-12, 12)
+	map_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(map_panel)
+	var map_box := VBoxContainer.new()
+	map_panel.add_child(map_box)
+	var minimap := Minimap.new()
+	minimap.state = state
+	map_box.add_child(minimap)
+	_coords.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_coords.add_theme_font_size_override("font_size", 13)
+	map_box.add_child(_coords)
+
+	# --- Barra rápida (embaixo, no centro) ---
+	var bottom := VBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.position.y = -12
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	root.add_child(bottom)
+	_selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_selected_label)
+	_hotbar_panel.add_theme_stylebox_override("panel", UiStyle.panel_box(6))
+	bottom.add_child(_hotbar_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_hotbar_panel.add_child(row)
+	for i in PlayerState.HOTBAR_SIZE:
+		var slot := ItemSlot.new(state, i)
+		slot.hotkey = i + 1
+		row.add_child(slot)
+
+	# --- Avisos de coleta (direita, meio da tela) ---
+	_toasts.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toasts.position.x = -16
+	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toasts.alignment = BoxContainer.ALIGNMENT_END
+	root.add_child(_toasts)
+
+	# --- Estoque do núcleo (no alto, no centro) ---
+	var store_panel := PanelContainer.new()
+	store_panel.add_theme_stylebox_override("panel", UiStyle.panel_box(6))
+	store_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	store_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	store_panel.position.y = 12
+	store_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(store_panel)
+	_storage_row.add_theme_constant_override("separation", 10)
+	store_panel.add_child(_storage_row)
+	Game.sim.storage_changed.connect(_refresh_storage)
+	Game.creative_changed.connect(_refresh_storage)
+	_refresh_storage()
+
+	# --- Aviso de interação ("E: guardar no núcleo"), acima da barra rápida ---
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_theme_color_override("font_color", UiStyle.SLOT_SELECTED)
+	bottom.add_child(_prompt)
+	bottom.move_child(_prompt, 0)
+	state.items_deposited.connect(_on_items_deposited)
+
+	state.stats_changed.connect(_status.queue_redraw)
+	state.inventory_changed.connect(_on_inventory_changed)
+	state.item_added.connect(_on_item_added)
+	_on_inventory_changed()
+	_selected_timer = 0.0
+
+
+## O menu de inventário tem a própria barra rápida: esconde a da HUD.
+func set_inventory_open(open: bool) -> void:
+	_hotbar_panel.visible = not open
+	_selected_label.visible = not open
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if Game.ui_blocking:
+		return
+	if event.is_action_pressed("interagir") and _near_core_with_items():
+		Game.submit_command(Commands.deposit())
+		get_viewport().set_input_as_handled()
+		return
+	for i in PlayerState.HOTBAR_SIZE:
+		if event.is_action_pressed("barra_%d" % (i + 1)):
+			state.select_slot(i)
+			get_viewport().set_input_as_handled()
+			return
+
+
+func _on_inventory_changed() -> void:
+	# Mostra o nome do item na mão por um tempinho quando a seleção muda.
+	var it := state.get_slot(state.selected_slot).x
+	var text := Defs.item_name(it) if it != Defs.Item.NONE else ""
+	if text != _selected_label.text:
+		_selected_label.text = text
+		_selected_timer = 2.0
+	_status.queue_redraw()
+
+
+func _on_item_added(item: int, count: int) -> void:
+	# Junta coletas seguidas do mesmo item numa linha só ("+3" em vez de 3 linhas).
+	var row := _toast_row(item, item)
+	row["count"] += count
+	row["label"].text = "+%d %s" % [row["count"], Defs.item_name(item)]
+
+
+## Aviso com texto pronto (ex.: itens guardados no núcleo).
+func _toast(item: int, text: String) -> void:
+	var row := _toast_row("dep%d" % item, item)
+	row["label"].text = text
+
+
+## Linha de aviso (cria se não existe) com o ícone do item; renova o tempo.
+func _toast_row(key: Variant, item: int) -> Dictionary:
+	var row: Dictionary = _toast_rows.get(key, {})
+	if row.is_empty():
+		var box := HBoxContainer.new()
+		box.alignment = BoxContainer.ALIGNMENT_END
+		var icon := TextureRect.new()
+		icon.texture = UiStyle.item_icon(item)
+		icon.custom_minimum_size = Vector2(24, 24)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var l := Label.new()
+		box.add_child(l)
+		box.add_child(icon)
+		_toasts.add_child(box)
+		row = {"box": box, "label": l, "count": 0, "time": 0.0}
+		_toast_rows[key] = row
+	row["time"] = TOAST_TIME
+	row["box"].modulate.a = 1.0
+	return row
+
+
+func _process(delta: float) -> void:
+	for item in _toast_rows.keys():
+		var row: Dictionary = _toast_rows[item]
+		row["time"] -= delta
+		row["box"].modulate.a = clampf(row["time"] / 0.6, 0.0, 1.0) # some no fim
+		if row["time"] <= 0.0:
+			row["box"].queue_free()
+			_toast_rows.erase(item)
+	_selected_timer -= delta
+	_selected_label.modulate.a = clampf(_selected_timer / 0.5, 0.0, 1.0)
+	# Coordenadas e bioma embaixo do minimapa.
+	var t := Vector2i(state.grid_pos.round())
+	var biome := "?"
+	if Game.chunks and Game.chunks.get_ground(t) >= 0:
+		biome = Defs.BIOME_NAMES[Game.chunks.get_biome(t)]
+	_coords.text = "%d, %d  ·  %s" % [t.x, t.y, biome]
+	_prompt.text = "[E]  Guardar itens no acampamento" if _near_core_with_items() and not Game.ui_blocking else ""
+
+
+## Bloco de status desenhado à mão: retrato + nome/nível + barras.
+class StatusBox extends Control:
+	var state: PlayerState
+	var _portrait := CharacterPortrait.new(2.0, true)
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_portrait)
+		custom_minimum_size = Vector2(_portrait.custom_minimum_size.x + 200, maxf(_portrait.custom_minimum_size.y, 68))
+
+	func _draw() -> void:
+		var x := _portrait.custom_minimum_size.x + 10
+		var w := size.x - x
+		UiStyle.draw_text(self, Vector2(x, 15), state.display_name, 16, UiStyle.TEXT)
+		var lv := "Nv. %d" % state.level
+		var font := ThemeDB.fallback_font
+		UiStyle.draw_text(self, Vector2(size.x - font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, 15), lv, 14, UiStyle.SLOT_SELECTED)
+		UiStyle.draw_bar(self, Rect2(x, 23, w, 15), state.hp, state.max_hp, UiStyle.HP_COLOR, "%d / %d" % [state.hp, state.max_hp])
+		UiStyle.draw_bar(self, Rect2(x, 42, w, 11), state.mana, state.max_mana, UiStyle.MANA_COLOR, "%d / %d" % [int(state.mana), state.max_mana])
+		UiStyle.draw_bar(self, Rect2(x, 56, w, 11), state.xp, state.xp_to_next_level(), UiStyle.XP_COLOR, "XP %d / %d" % [state.xp, state.xp_to_next_level()])
+
+
+# --- Materiais guardados no acampamento -----------------------------------------
+
+func _refresh_storage() -> void:
+	for c in _storage_row.get_children():
+		c.queue_free()
+	if Game.creative:
+		var tag := Label.new()
+		tag.text = "MODO CRIATIVO (F9)"
+		tag.add_theme_color_override("font_color", UiStyle.SLOT_SELECTED)
+		_storage_row.add_child(tag)
+	for item in Defs.ITEM_INFO:
+		var n: int = Game.sim.storage.get(item, 0)
+		if n <= 0:
+			continue
+		var icon := TextureRect.new()
+		icon.texture = UiStyle.item_icon(item)
+		icon.custom_minimum_size = Vector2(22, 22)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.tooltip_text = Defs.item_name(item)
+		_storage_row.add_child(icon)
+		var l := Label.new()
+		l.text = str(n)
+		_storage_row.add_child(l)
+
+
+## Perto do núcleo e com algo na mochila? Mostra o aviso e aceita o E.
+func _near_core_with_items() -> bool:
+	var core := Game.sim.nearest_core(state.grid_pos)
+	if core == null:
+		return false
+	var reach := CommandProcessor.DEPOSIT_REACH + core.size / 2.0
+	if state.grid_pos.distance_to(core.grid_center()) > reach:
+		return false
+	for i in PlayerState.INV_SIZE:
+		if state.slot_item[i] != Defs.Item.NONE:
+			return true
+	return false
+
+
+func _on_items_deposited(items: Dictionary) -> void:
+	for item in items:
+		_toast(item, "%d %s → núcleo" % [items[item], Defs.item_name(item)])

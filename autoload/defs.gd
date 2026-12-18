@@ -1,0 +1,352 @@
+extends Node
+## Catálogo central de definições do jogo (autoload "Defs").
+## Aqui ficam os IDs numéricos de terrenos, minérios, objetos e biomas.
+## Usamos IDs inteiros pequenos porque os chunks guardam tudo em PackedByteArray
+## (1 byte por tile), o que é leve na memória e fácil de mandar pela rede.
+## IMPORTANTE: só acrescente valores NO FINAL dos enums, para não mudar IDs antigos.
+
+# Projeção ISOMÉTRICA 2:1. A lógica do jogo continua numa grade quadrada
+# (tile x,y); só o desenho é "losango". Um tile ocupa 32x16 px na tela.
+const TILE_W := 32 ## largura do losango em pixels
+const TILE_H := 16 ## altura do losango em pixels
+const LEVEL_HEIGHT := 8 ## pixels que cada "nível" de altura sobe na tela
+const CHUNK_SIZE := 32 ## tiles por lado de um chunk
+
+# --- Biomas ---------------------------------------------------------------
+## MASMORRA: o "andar de baixo", onde ficam os interiores das masmorras
+## (longe do mapa normal; ver DungeonSites.PLANE_Y).
+enum Biome { PLANALTO, CAVERNAS, PANTANO, MASMORRA }
+
+const BIOME_NAMES := {
+	Biome.PLANALTO: "Planalto",
+	Biome.CAVERNAS: "Cavernas Escuras",
+	Biome.PANTANO: "Pântano",
+	Biome.MASMORRA: "Masmorra",
+}
+
+# --- Terreno (chão / paredes) ---------------------------------------------
+# 0 é reservado para "vazio" (nunca aparece num chunk gerado).
+enum Ground {
+	NONE,
+	PLANALTO_ROCHA,   # chão comum do planalto
+	PLANALTO_TERRA,   # variação de terra
+	PLANALTO_PAREDE,  # rochedo baixo (sólido, 1 nível)
+	CAVERNA_CHAO,     # chão escuro de caverna (também nos túneis das montanhas)
+	CAVERNA_PAREDE,   # parede das cavernas (sólido, 5 níveis: paredão alto)
+	PANTANO_LAMA,     # chão do pântano
+	PANTANO_AGUA,     # água rasa (não dá para construir)
+	MONTANHA,         # encosta de montanha (sólido, 2 níveis)
+	MONTANHA_ALTA,    # montanha alta (sólido, 3 níveis)
+	PLANALTO_GRAMA,   # chão gramado (onde nascem os bosques)
+	PICO_NEVADO,      # pico com neve (sólido, 4 níveis)
+	# --- Masmorras (interiores; ver world/dungeon_layouts.gd) ---
+	DG_VAZIO,         # breu fora das salas (não dá para pisar)
+	CRIPTA_CHAO, CRIPTA_PAREDE,
+	MINA_CHAO, MINA_PAREDE,
+	TEMPLO_CHAO, TEMPLO_PAREDE,
+	GELO_CHAO, GELO_PAREDE,
+	FORJA_CHAO, FORJA_PAREDE,
+	CASTELO_CHAO, CASTELO_PAREDE,
+	AGUA_FUNDA,       # rio/fosso (não dá para pisar)
+	LAVA,             # rio de lava (não dá para pisar, brilha)
+	ABISMO,           # fenda sem fundo (não dá para pisar)
+	PONTE,            # ponte de madeira por cima de água/lava/abismo
+}
+
+## "height": quantos níveis o bloco sobe (0 = chão plano).
+## "climbable": dá para andar POR CIMA (montanhas em degraus). Paredes de
+## caverna não são escaláveis. "solid" continua valendo para construção.
+## "color": placeholder usado até termos arte de verdade.
+const GROUND_INFO := {
+	Ground.PLANALTO_ROCHA: {"name": "Rocha do planalto", "color": Color("6f7a5c"), "solid": false, "buildable": true, "height": 0},
+	Ground.PLANALTO_TERRA: {"name": "Terra do planalto", "color": Color("7d7350"), "solid": false, "buildable": true, "height": 0},
+	Ground.PLANALTO_GRAMA: {"name": "Grama", "color": Color("5b7f3e"), "solid": false, "buildable": true, "height": 0},
+	Ground.PLANALTO_PAREDE: {"name": "Rochedo", "color": Color("6b6a5e"), "solid": true, "buildable": false, "climbable": true, "height": 1},
+	Ground.MONTANHA: {"name": "Montanha", "color": Color("77726a"), "solid": true, "buildable": false, "climbable": true, "height": 2},
+	Ground.MONTANHA_ALTA: {"name": "Montanha alta", "color": Color("837d74"), "solid": true, "buildable": false, "climbable": true, "height": 3},
+	Ground.PICO_NEVADO: {"name": "Pico nevado", "color": Color("8e8880"), "solid": true, "buildable": false, "climbable": true, "height": 4, "snow": true},
+	Ground.CAVERNA_CHAO: {"name": "Chão da caverna", "color": Color("3b3346"), "solid": false, "buildable": true, "height": 0},
+	Ground.CAVERNA_PAREDE: {"name": "Parede da caverna", "color": Color("4a4058"), "solid": true, "buildable": false, "height": 5},
+	Ground.PANTANO_LAMA: {"name": "Lama", "color": Color("4a5233"), "solid": false, "buildable": true, "height": 0},
+	Ground.PANTANO_AGUA: {"name": "Água rasa", "color": Color("2c4a4a"), "solid": false, "buildable": false, "height": 0},
+	# Masmorras. "style" diz como desenhar: chão "lajes"/"terra"/"gelo";
+	# parede "tijolos"/"rocha"/"gelo"/"basalto". "liquid": chão plano onde não se pisa.
+	Ground.DG_VAZIO: {"name": "Breu", "color": Color("07060b"), "solid": true, "buildable": false, "height": 0, "liquid": true},
+	Ground.CRIPTA_CHAO: {"name": "Lajes da cripta", "color": Color("6a6c70"), "solid": false, "buildable": false, "height": 0, "style": "lajes", "texture": "cripta_piso"},
+	Ground.CRIPTA_PAREDE: {"name": "Parede da cripta", "color": Color("5d6066"), "solid": true, "buildable": false, "height": 3, "style": "tijolos", "texture": "cripta_parede"},
+	Ground.MINA_CHAO: {"name": "Chão da mina", "color": Color("6e5a48"), "solid": false, "buildable": false, "height": 0, "style": "terra"},
+	Ground.MINA_PAREDE: {"name": "Rocha da mina", "color": Color("4e4552"), "solid": true, "buildable": false, "height": 3, "style": "rocha", "crystals": true},
+	Ground.TEMPLO_CHAO: {"name": "Lajes do templo", "color": Color("7d8064"), "solid": false, "buildable": false, "height": 0, "style": "lajes", "moss": true},
+	Ground.TEMPLO_PAREDE: {"name": "Muro do templo", "color": Color("8a8a6c"), "solid": true, "buildable": false, "height": 3, "style": "tijolos", "moss": true},
+	Ground.GELO_CHAO: {"name": "Neve compacta", "color": Color("7c93a8"), "solid": false, "buildable": false, "height": 0, "style": "gelo"},
+	Ground.GELO_PAREDE: {"name": "Paredão de gelo", "color": Color("6f9cc0"), "solid": true, "buildable": false, "height": 3, "style": "gelo"},
+	Ground.FORJA_CHAO: {"name": "Lajes de basalto", "color": Color("4a4040"), "solid": false, "buildable": false, "height": 0, "style": "lajes"},
+	Ground.FORJA_PAREDE: {"name": "Rocha vulcânica", "color": Color("3c3232"), "solid": true, "buildable": false, "height": 3, "style": "basalto"},
+	Ground.CASTELO_CHAO: {"name": "Piso do castelo", "color": Color("5c5468"), "solid": false, "buildable": false, "height": 0, "style": "lajes"},
+	Ground.CASTELO_PAREDE: {"name": "Muralha sombria", "color": Color("4e4758"), "solid": true, "buildable": false, "height": 3, "style": "tijolos"},
+	Ground.AGUA_FUNDA: {"name": "Água funda", "color": Color("1f4a66"), "solid": true, "buildable": false, "height": 0, "liquid": true},
+	Ground.LAVA: {"name": "Lava", "color": Color("e0601c"), "solid": true, "buildable": false, "height": 0, "liquid": true},
+	Ground.ABISMO: {"name": "Abismo", "color": Color("0c0f18"), "solid": true, "buildable": false, "height": 0, "liquid": true},
+	Ground.PONTE: {"name": "Ponte", "color": Color("8a6440"), "solid": false, "buildable": false, "height": 0},
+}
+
+# --- Itens (o que vai para inventários, esteiras e máquinas) ---------------
+enum Item { NONE, MINERIO_FERRO, MINERIO_COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO, ESPADA, ARCO, CAJADO, MACHADO }
+
+# --- Minérios (desenhados por cima do chão) --------------------------------
+enum Ore { NONE, FERRO, COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO }
+
+## "biomes": onde a jazida aparece. "freq"/"threshold": controlam tamanho e
+## raridade das manchas de minério no ruído (threshold maior = mais raro).
+## "item": o que sai ao minerar. "hardness": segundos para tirar 1 item na mão.
+## "amount": quantos itens cada tile de jazida tem antes de se esgotar.
+const ORE_INFO := {
+	Ore.FERRO: {"name": "Ferro", "color": Color("b8b2a8"), "biomes": [Biome.PLANALTO], "freq": 0.09, "threshold": 0.62, "item": Item.MINERIO_FERRO, "hardness": 0.7, "amount": 60},
+	Ore.COBRE: {"name": "Cobre", "color": Color("d0844a"), "biomes": [Biome.PLANALTO, Biome.PANTANO], "freq": 0.09, "threshold": 0.64, "item": Item.MINERIO_COBRE, "hardness": 0.6, "amount": 60},
+	Ore.CARVAO: {"name": "Carvão", "color": Color("2a2a2a"), "biomes": [Biome.PLANALTO, Biome.CAVERNAS], "freq": 0.1, "threshold": 0.65, "item": Item.CARVAO, "hardness": 0.5, "amount": 80},
+	Ore.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "biomes": [Biome.CAVERNAS], "freq": 0.12, "threshold": 0.6, "item": Item.CRISTAL_PULSANTE, "hardness": 1.2, "amount": 40},
+	Ore.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "biomes": [Biome.PANTANO], "freq": 0.1, "threshold": 0.63, "item": Item.METAL_VIVO, "hardness": 1.0, "amount": 40},
+}
+
+## Nome e cor (placeholder) de cada item.
+
+## "stack": quanto cabe num slot. "equip": em que slot de equipamento o item
+## pode ir ("arma", "armadura", "acessorio"); ausente = não é equipável.
+const ITEM_INFO := {
+	Item.MINERIO_FERRO: {"name": "Minério de ferro", "color": Color("b8b2a8"), "stack": 100,
+		"desc": "Metal comum do planalto. Base de quase toda a construção."},
+	Item.MINERIO_COBRE: {"name": "Minério de cobre", "color": Color("d0844a"), "stack": 100,
+		"desc": "Bom condutor. Usado em fios, esteiras e circuitos."},
+	Item.CARVAO: {"name": "Carvão", "color": Color("3a3a3a"), "stack": 100,
+		"desc": "Combustível para fornalhas e geradores."},
+	Item.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "stack": 50,
+		"desc": "Gera energia... mas explode se ficar parado muito tempo."},
+	Item.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "stack": 50,
+		"desc": "Se regenera depois de minerado. Atrai criaturas."},
+	Item.ESPADA: {"name": "Espada de ferro", "color": Color("c8ccd4"), "stack": 1, "equip": "arma", "art": 0,
+		"desc": "Golpe em arco na frente. Especial: investida."},
+	Item.ARCO: {"name": "Arco de madeira", "color": Color("a8743a"), "stack": 1, "equip": "arma", "art": 1,
+		"desc": "Flecha na direção do mouse. Especial: segure para carregar um tiro que atravessa."},
+	Item.CAJADO: {"name": "Cajado de cristal", "color": Color("b07ae8"), "stack": 1, "equip": "arma", "art": 2,
+		"desc": "Orbe mágico que explode (gasta mana). Especial: anel de gelo que deixa lento."},
+	Item.MACHADO: {"name": "Machado pesado", "color": Color("9a8a7a"), "stack": 1, "equip": "arma", "art": 3,
+		"desc": "Pancada lenta e forte que empurra. Especial: golpe no chão que atordoa."},
+}
+
+## Slots de equipamento do personagem (ordem em que aparecem no menu).
+const EQUIP_SLOTS := ["arma", "armadura", "acessorio"]
+const EQUIP_SLOT_NAMES := {"arma": "Arma", "armadura": "Armadura", "acessorio": "Acessório"}
+## Versão curta, escrita dentro do slot vazio.
+const EQUIP_SLOT_SHORT := {"arma": "Arma", "armadura": "Armad.", "acessorio": "Acess."}
+
+## Ordem de prioridade na geração: se duas manchas se sobrepõem, a primeira vence.
+const ORE_ORDER := [Ore.CRISTAL_PULSANTE, Ore.METAL_VIVO, Ore.FERRO, Ore.COBRE, Ore.CARVAO]
+
+# --- Objetos naturais (árvores, pedras...) ---------------------------------
+# Ficam numa camada própria. "solid" = bloqueia a passagem (vale a partir da
+# Etapa 2). Mais tarde poderão ser cortados/quebrados para dar recursos.
+enum Feature {
+	NONE,
+	ARVORE,          # árvore de copa redonda (planalto)
+	PINHEIRO,        # pinheiro (planalto, perto das montanhas)
+	ARBUSTO,         # arbusto baixo
+	PEDRA,           # rocha grande
+	PEDRINHAS,       # pedrinhas soltas no chão
+	ARVORE_PANTANO,  # árvore retorcida com cipós
+	JUNCO,           # juncos na água/lama
+	ESTALAGMITE,     # ponta de pedra das cavernas
+	COGUMELO,        # cogumelos luminosos das cavernas
+	# --- Enfeites das masmorras ---
+	PILAR,           # coluna de pedra
+	BRASEIRO,        # braseiro com fogo (ilumina)
+	OSSOS,           # ossos espalhados
+	BARRIL,          # barril/caixote
+	CRISTAL_GRANDE,  # cristal roxo grande (ilumina)
+	CRISTAL_GELO,    # ponta de gelo azul (ilumina)
+	VASO,            # vaso de barro
+	BRASEIRO_ROXO,   # braseiro de fogo roxo (ilumina)
+	# Cripta: arte do usuário (assets/dungeons/cripta_objetos.png, na ordem da folha)
+	CR_TOCHA, CR_BRASEIRO, CR_PILAR, CR_PILAR_QUEBRADO,
+	CR_BARRIL, CR_CAIXOTE, CR_VASO, CR_OSSOS,
+	CR_SARCOFAGO, CR_ESTATUA, CR_MESA, CR_ARMAS,
+	CR_TEIA, CR_ENTULHO, CR_GRADE, CR_CANDELABRO,
+}
+
+const FEATURE_INFO := {
+	Feature.ARVORE: {"name": "Árvore", "solid": true},
+	Feature.PINHEIRO: {"name": "Pinheiro", "solid": true},
+	Feature.ARBUSTO: {"name": "Arbusto", "solid": false},
+	Feature.PEDRA: {"name": "Rocha", "solid": true},
+	Feature.PEDRINHAS: {"name": "Pedrinhas", "solid": false},
+	Feature.ARVORE_PANTANO: {"name": "Árvore do pântano", "solid": true},
+	Feature.JUNCO: {"name": "Juncos", "solid": false},
+	Feature.ESTALAGMITE: {"name": "Estalagmite", "solid": true},
+	Feature.COGUMELO: {"name": "Cogumelos luminosos", "solid": false},
+	Feature.PILAR: {"name": "Pilar", "solid": true},
+	Feature.BRASEIRO: {"name": "Braseiro", "solid": true},
+	Feature.OSSOS: {"name": "Ossos", "solid": false},
+	Feature.BARRIL: {"name": "Barril", "solid": true},
+	Feature.CRISTAL_GRANDE: {"name": "Cristal", "solid": true},
+	Feature.CRISTAL_GELO: {"name": "Ponta de gelo", "solid": true},
+	Feature.VASO: {"name": "Vaso", "solid": true},
+	Feature.BRASEIRO_ROXO: {"name": "Braseiro sombrio", "solid": true},
+	# sprite: [folha, quadro, escala do quadro, subida em px]
+	Feature.CR_TOCHA: {"name": "Tocha", "solid": true, "sprite": ["cripta_objetos", 0, 0.4, 6.0]},
+	Feature.CR_BRASEIRO: {"name": "Braseiro", "solid": true, "sprite": ["cripta_objetos", 1, 0.4, 0.0]},
+	Feature.CR_PILAR: {"name": "Pilar", "solid": true, "sprite": ["cripta_objetos", 2, 0.5, 0.0]},
+	Feature.CR_PILAR_QUEBRADO: {"name": "Pilar quebrado", "solid": true, "sprite": ["cripta_objetos", 3, 0.48, 0.0]},
+	Feature.CR_BARRIL: {"name": "Barril", "solid": true, "sprite": ["cripta_objetos", 4, 0.36, 0.0]},
+	Feature.CR_CAIXOTE: {"name": "Caixote", "solid": true, "sprite": ["cripta_objetos", 5, 0.36, 0.0]},
+	Feature.CR_VASO: {"name": "Vaso", "solid": true, "sprite": ["cripta_objetos", 6, 0.34, 0.0]},
+	Feature.CR_OSSOS: {"name": "Ossos", "solid": false, "sprite": ["cripta_objetos", 7, 0.36, 0.0]},
+	Feature.CR_SARCOFAGO: {"name": "Sarcófago", "solid": true, "sprite": ["cripta_objetos", 8, 0.5, 0.0]},
+	Feature.CR_ESTATUA: {"name": "Estátua", "solid": true, "sprite": ["cripta_objetos", 9, 0.5, 0.0]},
+	Feature.CR_MESA: {"name": "Mesa", "solid": true, "sprite": ["cripta_objetos", 10, 0.46, 0.0]},
+	Feature.CR_ARMAS: {"name": "Armas", "solid": true, "sprite": ["cripta_objetos", 11, 0.46, 0.0]},
+	Feature.CR_TEIA: {"name": "Teia", "solid": false, "sprite": ["cripta_objetos", 12, 0.36, 0.0]},
+	Feature.CR_ENTULHO: {"name": "Entulho", "solid": false, "sprite": ["cripta_objetos", 13, 0.34, 0.0]},
+	Feature.CR_GRADE: {"name": "Grade", "solid": false, "sprite": ["cripta_objetos", 14, 0.44, 0.0]},
+	Feature.CR_CANDELABRO: {"name": "Candelabro", "solid": true, "sprite": ["cripta_objetos", 15, 0.46, 0.0]},
+}
+
+
+func ground_name(id: int) -> String:
+	return GROUND_INFO[id]["name"] if GROUND_INFO.has(id) else "?"
+
+
+func ore_name(id: int) -> String:
+	return ORE_INFO[id]["name"] if ORE_INFO.has(id) else "—"
+
+
+func feature_name(id: int) -> String:
+	return FEATURE_INFO[id]["name"] if FEATURE_INFO.has(id) else "—"
+
+
+func is_solid(ground_id: int) -> bool:
+	return GROUND_INFO.has(ground_id) and GROUND_INFO[ground_id]["solid"]
+
+
+func is_feature_solid(feature_id: int) -> bool:
+	return FEATURE_INFO.has(feature_id) and FEATURE_INFO[feature_id]["solid"]
+
+
+## Altura em que se ANDA neste tile (0 = chão, 1..4 = em cima da montanha),
+## ou -1 se não dá para pisar (parede de caverna, árvore, rocha...).
+func walk_level(ground_id: int, feature_id: int) -> int:
+	if not GROUND_INFO.has(ground_id) or is_feature_solid(feature_id):
+		return -1
+	var info: Dictionary = GROUND_INFO[ground_id]
+	if info["solid"] and not info.get("climbable", false):
+		return -1
+	return info["height"]
+
+
+func item_name(id: int) -> String:
+	return ITEM_INFO[id]["name"] if ITEM_INFO.has(id) else "?"
+
+
+func item_stack(id: int) -> int:
+	return ITEM_INFO[id].get("stack", 100) if ITEM_INFO.has(id) else 1
+
+
+## Em que slot de equipamento o item vai ("" = não é equipável).
+func item_equip_slot(id: int) -> String:
+	return ITEM_INFO[id].get("equip", "") if ITEM_INFO.has(id) else ""
+
+
+# =============================================================================
+#  Construções (Etapa 3)
+# =============================================================================
+
+# --- Bichos (criaturas espalhadas pelo mapa) --------------------------------
+# Novos tipos sempre no fim. "biome" + "grounds": onde nascem; "weight": chance
+# relativa; "pack": quantos nascem juntos (mín, máx); "speed": tiles/s andando;
+# "hostile": persegue o jogador dentro de "aggro" tiles (o combate vem depois);
+# os pacíficos fogem quando o jogador chega a menos de "flee" tiles.
+# "height": altura aproximada em pixels do mundo (o personagem tem 28).
+enum Creature { NONE, LEBRE, JAVALI, ARANHA, BESOURO, SAPO }
+
+const CREATURE_INFO := {
+	Creature.LEBRE: {"name": "Lebre-folha", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_GRAMA, Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA], "weight": 3.0, "pack": Vector2i(1, 3), "hostile": false, "hp": 10, "speed": 1.6, "run_speed": 4.2, "xp": 4, "flee": 4.5, "height": 14, "sprite": "lebre", "color": Color("a8875a")},
+	Creature.JAVALI: {"name": "Javali-de-pedra", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA, Ground.PLANALTO_GRAMA], "weight": 1.2, "pack": Vector2i(1, 2), "hostile": true, "hp": 40, "speed": 1.2, "run_speed": 3.0, "damage": 9, "attack_cd": 1.2, "xp": 16, "aggro": 6.0, "height": 22, "sprite": "javali", "color": Color("6e5546")},
+	Creature.ARANHA: {"name": "Aranha-de-cristal", "biome": Biome.CAVERNAS, "grounds": [Ground.CAVERNA_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 30, "speed": 1.4, "run_speed": 3.4, "damage": 6, "attack_cd": 0.9, "xp": 12, "aggro": 7.0, "height": 18, "sprite": "aranha", "color": Color("4a3a5e")},
+	Creature.BESOURO: {"name": "Besouro-cogumelo", "biome": Biome.CAVERNAS, "grounds": [Ground.CAVERNA_CHAO], "weight": 1.5, "pack": Vector2i(1, 3), "hostile": false, "hp": 15, "speed": 0.8, "run_speed": 2.2, "xp": 6, "flee": 3.0, "height": 14, "sprite": "besouro", "color": Color("3d5a6e")},
+	Creature.SAPO: {"name": "Sapo-de-lodo", "biome": Biome.PANTANO, "grounds": [Ground.PANTANO_LAMA], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 35, "speed": 1.0, "run_speed": 2.6, "damage": 8, "attack_cd": 1.3, "xp": 13, "aggro": 5.0, "height": 18, "sprite": "sapo", "color": Color("4f6b3a")},
+}
+
+
+## (Novos tipos sempre no FIM: o número de cada tipo vai em comandos de rede.)
+enum Building { NONE, NUCLEO, BROCA, ESTEIRA, BROCA_2, BROCA_3 }
+
+## Direções na GRADE (rot 0..3). Na tela isométrica:
+##   0 = +x (desce para a direita), 1 = +y (desce para a esquerda),
+##   2 = -x (sobe para a esquerda), 3 = -y (sobe para a direita).
+const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+
+## "size": lado em tiles (quadrado). "cost": Item -> quantidade (sai do núcleo).
+## "solid": o jogador não atravessa. "menu": aparece no menu de construção.
+## "rotates": tem direção (R gira).
+const BUILDING_INFO := {
+	Building.NUCLEO: {"name": "Acampamento", "size": 5, "cost": {}, "solid": true, "menu": false, "rotates": false, "sprite": "nucleo",
+		"desc": "A casa do expedicionário: guarda os recursos da equipe, recebe o que as esteiras trazem e é onde você renasce."},
+	Building.BROCA: {"name": "Broca de madeira", "size": 2, "cost": {Item.MINERIO_COBRE: 10, Item.MINERIO_FERRO: 5}, "solid": true, "menu": true, "rotates": false,
+		"tier": 1, "speed": 1.0, "sprite": "broca1",
+		"desc": "Nível 1. Extrai sozinha o minério embaixo dela (mais minério embaixo = mais rápida) e solta os itens em esteiras encostadas."},
+	Building.BROCA_2: {"name": "Broca a vapor", "size": 2, "cost": {Item.MINERIO_FERRO: 20, Item.MINERIO_COBRE: 10, Item.CARVAO: 10}, "solid": true, "menu": true, "rotates": false,
+		"tier": 2, "speed": 2.0, "sprite": "broca2",
+		"desc": "Nível 2. Duas vezes mais rápida. Construa em cima de uma broca de madeira para evoluir (a antiga é devolvida)."},
+	Building.BROCA_3: {"name": "Broca de cristal", "size": 2, "cost": {Item.MINERIO_FERRO: 30, Item.MINERIO_COBRE: 15, Item.CRISTAL_PULSANTE: 10}, "solid": true, "menu": true, "rotates": false,
+		"tier": 3, "speed": 3.5, "sprite": "broca3",
+		"desc": "Nível 3. Movida a Cristal Pulsante: a mais rápida. Construa em cima de uma broca menor para evoluir."},
+	Building.ESTEIRA: {"name": "Esteira", "size": 1, "cost": {Item.MINERIO_COBRE: 1}, "solid": false, "menu": true, "rotates": true,
+		"desc": "Leva itens na direção da seta. R gira; arraste para fazer uma linha."},
+}
+
+## Ordem dos botões no menu de construção.
+const BUILD_MENU_ORDER := [Building.ESTEIRA, Building.BROCA, Building.BROCA_2, Building.BROCA_3]
+
+
+func building_name(id: int) -> String:
+	return BUILDING_INFO[id]["name"] if BUILDING_INFO.has(id) else "?"
+
+
+## É uma broca (qualquer nível)?
+func is_drill(type: int) -> bool:
+	return type == Building.BROCA or type == Building.BROCA_2 or type == Building.BROCA_3
+
+
+# =============================================================================
+#  Armas e combate
+# =============================================================================
+
+## Como cada arma ataca. Clique esquerdo = "attack", clique direito = "special".
+##  kind: "melee" (golpe em arco na frente) ou "shot" (projétil).
+##  damage, cooldown (s), range (tiles), arc (graus, melee), knock (tiles de empurrão),
+##  speed (tiles/s, projétil), area (raio da explosão), mana (custo).
+## Especiais:
+##  dash   -> avança "dist" tiles, ferindo quem estiver no caminho
+##  charge -> segura o botão até "charge_time" s; solta um tiro forte que atravessa
+##  frost  -> anel em volta: dano + lentidão por "slow_time" s
+##  slam   -> golpe no chão em volta: dano + atordoa por "stun_time" s
+const WEAPON_INFO := {
+	Item.ESPADA: {
+		"attack": {"kind": "melee", "damage": 12, "cooldown": 0.42, "range": 1.7, "arc": 110.0, "knock": 0.35},
+		"special": {"type": "dash", "damage": 10, "cooldown": 3.0, "dist": 3.2},
+	},
+	Item.ARCO: {
+		"attack": {"kind": "shot", "damage": 10, "cooldown": 0.55, "range": 11.0, "speed": 15.0, "knock": 0.15},
+		"special": {"type": "charge", "damage": 30, "cooldown": 1.5, "charge_time": 0.9, "range": 14.0, "speed": 22.0},
+	},
+	Item.CAJADO: {
+		"attack": {"kind": "shot", "damage": 9, "cooldown": 0.6, "range": 9.0, "speed": 9.0, "area": 1.4, "mana": 6, "knock": 0.25},
+		"special": {"type": "frost", "damage": 6, "cooldown": 6.0, "radius": 3.2, "slow_time": 2.5, "mana": 25},
+	},
+	Item.MACHADO: {
+		"attack": {"kind": "melee", "damage": 22, "cooldown": 0.85, "range": 1.6, "arc": 90.0, "knock": 1.1},
+		"special": {"type": "slam", "damage": 15, "cooldown": 5.0, "radius": 2.4, "stun_time": 1.5},
+	},
+}
+
+
+func is_weapon(item: int) -> bool:
+	return WEAPON_INFO.has(item)

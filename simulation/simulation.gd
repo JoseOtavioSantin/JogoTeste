@@ -1,0 +1,262 @@
+class_name Simulation
+extends RefCounted
+## Simulação da base: construções na grade + laço de ticks fixos (20/s).
+##
+## - buildings: id -> Building (id sobe sempre; a ordem de criação é a ordem
+##   de processamento, então a simulação é determinística).
+## - cells: tile -> id da construção que ocupa o tile.
+## - storage: estoque da equipe nos núcleos (Defs.Item -> quantidade).
+##
+## O tempo real entra por advance(delta) (chamado pelo Game); a simulação
+## nunca depende do FPS. "alpha" (0..1) diz quanto já andamos rumo ao próximo
+## tick, para o desenho interpolar os itens e ficar liso.
+## Quem muda as construções é o CommandProcessor (host); o resto só lê.
+
+signal building_added(b: Building)
+signal building_removed(b: Building)
+signal storage_changed
+
+const TICK_RATE := 20
+const DT := 1.0 / TICK_RATE
+const MAX_TICKS_PER_FRAME := 5 ## se o jogo engasgar, não tenta "alcançar" demais
+
+var buildings: Dictionary[int, Building] = {}
+var cells: Dictionary[Vector2i, int] = {}
+var storage: Dictionary[int, int] = {}
+var tick_count := 0
+var alpha := 0.0
+
+var _next_id := 1
+var _acc := 0.0
+
+
+func advance(delta: float) -> void:
+	_acc += delta
+	var n := 0
+	while _acc >= DT and n < MAX_TICKS_PER_FRAME:
+		tick()
+		_acc -= DT
+		n += 1
+	if n == MAX_TICKS_PER_FRAME:
+		_acc = minf(_acc, DT)
+	alpha = _acc / DT
+
+
+## Um passo da simulação. Ordem fixa: brocas -> esteiras (núcleo só recebe).
+func tick() -> void:
+	tick_count += 1
+	for b in buildings.values():
+		if b is Drill:
+			b.tick(self)
+	for b in buildings.values():
+		if b is Conveyor:
+			b.tick(self)
+
+
+# =============================================================================
+#  Consultas
+# =============================================================================
+
+func building_at(tile: Vector2i) -> Building:
+	var id: int = cells.get(tile, 0)
+	return buildings.get(id) if id != 0 else null
+
+
+## Tile ocupado por construção que bloqueia o jogador (broca, núcleo)?
+func is_solid_at(tile: Vector2i) -> bool:
+	var b := building_at(tile)
+	return b != null and Defs.BUILDING_INFO[b.type]["solid"]
+
+
+## Núcleo mais perto de um ponto da grade (null se não houver).
+func nearest_core(p: Vector2) -> Building:
+	var best: Building = null
+	var best_d := INF
+	for b in buildings.values():
+		if b is Core:
+			var d := p.distance_to(b.grid_center())
+			if d < best_d:
+				best_d = d
+				best = b
+	return best
+
+
+## Pode construir aqui? Retorna "" se pode, ou o motivo (mostrado na tela).
+func can_place(type: int, origin: Vector2i) -> String:
+	var info: Dictionary = Defs.BUILDING_INFO[type]
+	var chunks := Game.chunks
+	if chunks == null:
+		return "Mundo não carregado"
+	# Evoluir broca: construir uma broca de nível maior em cima de uma menor.
+	var up := upgrade_target(type, origin)
+	var n: int = info["size"]
+	for y in n:
+		for x in n:
+			var t := origin + Vector2i(x, y)
+			var g := chunks.get_ground(t)
+			if g < 0 or not (chunks.reveal_all or Game.is_revealed(t)):
+				return "Área não explorada"
+			if not Defs.GROUND_INFO[g]["buildable"]:
+				return "Terreno ruim para construir"
+			if cells.has(t) and not (up and cells[t] == up.id):
+				return "Já tem construção aqui"
+			if Defs.is_feature_solid(chunks.get_feature(t)):
+				return "Tem algo no caminho"
+			if Game.dungeons.is_blocked(t):
+				return "Tem uma masmorra aqui"
+			if info["solid"] and up == null and _player_touches(t):
+				return "Tem alguém aqui"
+	if Defs.is_drill(type) and ore_under(origin, n).y == 0:
+		return "A broca precisa de minério embaixo"
+	return ""
+
+
+## Minério mais comum embaixo de uma área: x = Defs.Ore, y = quantos tiles.
+func ore_under(origin: Vector2i, n: int) -> Vector2i:
+	var counts := {}
+	for y in n:
+		for x in n:
+			var ore := Game.chunks.get_ore(origin + Vector2i(x, y))
+			if ore > Defs.Ore.NONE:
+				counts[ore] = counts.get(ore, 0) + 1
+	var best := Vector2i.ZERO
+	for ore in Defs.ORE_ORDER: # ordem fixa desempata
+		if counts.get(ore, 0) > best.y:
+			best = Vector2i(ore, counts[ore])
+	return best
+
+
+# =============================================================================
+#  Mudanças (chamadas pelo CommandProcessor, já validadas)
+# =============================================================================
+
+func place(type: int, origin: Vector2i, rot := 0) -> Building:
+	var b: Building
+	match type:
+		Defs.Building.ESTEIRA: b = Conveyor.new()
+		Defs.Building.BROCA, Defs.Building.BROCA_2, Defs.Building.BROCA_3:
+			b = Drill.new()
+			b.type = type
+		Defs.Building.NUCLEO: b = Core.new()
+		_: return null
+	b.id = _next_id
+	_next_id += 1
+	b.origin = origin
+	b.rot = rot if Defs.BUILDING_INFO[type]["rotates"] else 0
+	if b is Drill:
+		var o := ore_under(origin, b.size)
+		b.setup_ore(o.x, o.y)
+	for t in b.tiles():
+		cells[t] = b.id
+		# Pedrinhas, juncos etc. (objetos não sólidos) somem embaixo da construção.
+		if Game.chunks and Game.chunks.get_feature(t) != Defs.Feature.NONE:
+			Game.set_tile_change(t, Game.chunks.get_ground(t), Game.chunks.get_ore(t), Defs.Feature.NONE)
+	buildings[b.id] = b
+	if b is Conveyor:
+		_auto_join(b)
+	building_added.emit(b)
+	return b
+
+
+func remove(b: Building) -> void:
+	for t in b.tiles():
+		cells.erase(t)
+	buildings.erase(b.id)
+	building_removed.emit(b)
+
+
+# =============================================================================
+#  Estoque do núcleo
+# =============================================================================
+
+func store(item: int, count: int) -> void:
+	storage[item] = storage.get(item, 0) + count
+	storage_changed.emit()
+
+
+func has_items(cost: Dictionary) -> bool:
+	if Game.creative:
+		return true
+	for item in cost:
+		if storage.get(item, 0) < cost[item]:
+			return false
+	return true
+
+
+func take_items(cost: Dictionary) -> bool:
+	if Game.creative:
+		return true # modo criativo: não gasta nada
+	if not has_items(cost):
+		return false
+	for item in cost:
+		storage[item] -= cost[item]
+	storage_changed.emit()
+	return true
+
+
+## Algum jogador encosta neste tile? (confere os 4 cantos do corpo dele, com
+## o mesmo raio da colisão do Player, para não prender ninguém dentro.)
+func _player_touches(t: Vector2i) -> bool:
+	const R := 0.3
+	for p in Game.players.values():
+		for o in [Vector2(-R, -R), Vector2(R, -R), Vector2(-R, R), Vector2(R, R)]:
+			var c: Vector2 = p.grid_pos + o + Vector2(0.5, 0.5)
+			if Vector2i(c.floor()) == t:
+				return true
+	return false
+
+
+# =============================================================================
+#  Esteiras: encaixe automático e forma (para o desenho)
+# =============================================================================
+
+## Esteira que termina no vazio, encostada na nova, vira para dentro dela.
+## Assim, começar uma linha ao lado do fim de outra já liga as duas.
+## (Não mexe em esteira que já entrega em alguma coisa, nem quando a nova
+## aponta de volta para ela.)
+func _auto_join(nb: Conveyor) -> void:
+	for d in 4:
+		var n := building_at(nb.origin + Defs.DIRS[d])
+		if not (n is Conveyor) or nb.front_tile() == n.origin:
+			continue
+		if building_at(n.front_tile()) != null:
+			continue # já entrega em algo
+		n.rot = (d + 2) % 4 # aponta de volta para a nova
+
+
+## Algo entrega itens nesta esteira vindo do tile "from"?
+func _feeds(from: Vector2i, into: Vector2i) -> bool:
+	var b := building_at(from)
+	if b == null:
+		return false
+	if b is Conveyor:
+		return b.front_tile() == into
+	return b is Drill # brocas soltam em qualquer esteira encostada
+
+
+## Forma da esteira: {"side": Vector2i (entrada pelo lado => curva; ZERO = reta),
+## "cap_back": ponta solta atrás, "cap_front": ponta solta na frente}.
+func conveyor_shape(cv: Conveyor) -> Dictionary:
+	var d := Defs.DIRS[cv.rot]
+	var back_fed := _feeds(cv.origin - d, cv.origin)
+	var sides: Array[Vector2i] = []
+	for s in [Vector2i(-d.y, d.x), Vector2i(d.y, -d.x)]:
+		var n := building_at(cv.origin + s)
+		if n is Conveyor and n.front_tile() == cv.origin:
+			sides.append(s)
+	var side := sides[0] if (not back_fed and sides.size() == 1) else Vector2i.ZERO
+	var front := building_at(cv.front_tile())
+	var front_open: bool = front == null or (front is Conveyor and front.front_tile() == cv.origin)
+	return {"side": side, "cap_back": not back_fed and sides.is_empty(), "cap_front": front_open}
+
+
+## Broca que seria EVOLUÍDA ao construir "type" em "origin": uma broca de
+## nível menor exatamente no mesmo lugar. null = não é evolução.
+func upgrade_target(type: int, origin: Vector2i) -> Building:
+	if not Defs.is_drill(type):
+		return null
+	var b := building_at(origin)
+	if b is Drill and b.origin == origin \
+			and Defs.BUILDING_INFO[b.type]["tier"] < Defs.BUILDING_INFO[type]["tier"]:
+		return b
+	return null

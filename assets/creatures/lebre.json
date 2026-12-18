@@ -1,0 +1,17 @@
+{
+  "anchor_x": 19.0,
+  "anchor_y": 48.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 48,
+  "frame_w": 39,
+  "origem": "Personagem/lebre.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 4.833
+}

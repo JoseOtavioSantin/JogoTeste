@@ -1,0 +1,17 @@
+{
+  "anchor_x": 192.0,
+  "anchor_y": 309.0,
+  "cols": 1,
+  "detail": 3,
+  "frame_h": 309,
+  "frame_w": 384,
+  "origem": "Personagem/masmorra_entrada.jpeg",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.396
+}

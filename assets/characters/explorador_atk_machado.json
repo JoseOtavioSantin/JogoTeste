@@ -1,0 +1,17 @@
+{
+  "anchor_x": 50.1,
+  "anchor_y": 101.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 101,
+  "frame_w": 101,
+  "origem": "Personagem/Machado.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.476
+}

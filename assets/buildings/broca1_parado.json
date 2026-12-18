@@ -1,0 +1,17 @@
+{
+  "anchor_x": 98.7,
+  "anchor_y": 235.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 235,
+  "frame_w": 198,
+  "origem": "Personagem/broca1.jpeg",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 1.707
+}

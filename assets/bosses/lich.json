@@ -1,0 +1,17 @@
+{
+  "anchor_x": 77.8,
+  "anchor_y": 150.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 150,
+  "frame_w": 157,
+  "origem": "Personagem/Boss6.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 1.58
+}

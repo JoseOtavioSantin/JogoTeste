@@ -1,0 +1,17 @@
+{
+  "anchor_x": 27.0,
+  "anchor_y": 54.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 54,
+  "frame_w": 54,
+  "origem": "Personagem/armas_icones.jpeg",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 7.407
+}

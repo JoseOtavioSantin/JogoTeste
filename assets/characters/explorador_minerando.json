@@ -1,0 +1,17 @@
+{
+  "anchor_x": 45.2,
+  "anchor_y": 88.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 88,
+  "frame_w": 91,
+  "origem": "Personagem/inicialminerando.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.476
+}

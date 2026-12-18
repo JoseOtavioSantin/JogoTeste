@@ -1,0 +1,172 @@
+extends Node2D
+## Cena principal. Monta o mundo em código:
+##   Main
+##   ├─ World
+##   │   ├─ ChunkManager (chão + construções planas + YSort com montanhas,
+##   │   │                árvores, brocas, núcleo e jogadores)
+##   │   ├─ Fog          (névoa)
+##   │   ├─ TileCursor   (destaque do tile sob o mouse)
+##   │   ├─ BuildTool    (prévia e cliques de construção)
+##   │   └─ ChunkDebug   (contornos, F3)
+##   ├─ GameCamera      (segue o jogador)
+##   ├─ FreeCamera      (depuração, F2)
+##   ├─ Hud             (status, minimapa, barra rápida, avisos)
+##   ├─ InventoryMenu   (I / Tab)
+##   ├─ BuildMenu       (tela de construção, tecla P)
+##   ├─ WorldMap        (mapa do que foi explorado, tecla M)
+##   └─ DebugHud        (F1)
+
+var chunks := ChunkManager.new()
+var fog := Fog.new()
+var camera := GameCamera.new()
+var free_camera := FreeCamera.new()
+var player: Player
+var build_tool := BuildTool.new()
+
+
+func _ready() -> void:
+	var tileset := TileArt.build_tileset()
+
+	var world := Node2D.new()
+	world.name = "World"
+	add_child(world)
+
+	chunks.name = "ChunkManager"
+	chunks.setup(tileset)
+	world.add_child(chunks)
+	Game.chunks = chunks
+
+	# Construções: esteiras/itens planos neste Node (camada do chão);
+	# brocas e núcleos viram Nodes leves dentro do YSort.
+	var buildings := BuildingRenderer.new()
+	buildings.name = "Construcoes"
+	buildings.sim = Game.sim
+	buildings.y_root = chunks.y_root
+	chunks.add_child(buildings)
+
+	fog.name = "Fog"
+	fog.z_index = 1 # acima do chão (0), abaixo dos objetos revelados (2)
+	fog.setup(tileset, chunks)
+	world.add_child(fog)
+
+	# Jogador local. Nasce na "home" (por enquanto, o ponto de pouso).
+	var state := Game.get_or_create_player(Game.local_peer_id)
+	state.grid_pos = Vector2(state.home_tile)
+	player = Player.new()
+	player.name = "Player_%d" % state.peer_id
+	player.state = state
+	chunks.y_root.add_child(player)
+
+	# Cavernas: teto que some ao entrar + escuridão com luz em volta do jogador.
+	var cave_view := CaveView.new()
+	cave_view.name = "CaveView"
+	cave_view.chunks = chunks
+	cave_view.player = player
+	cave_view.world = world
+	add_child(cave_view)
+
+	# Bichos espalhados pelo mapa (nascem com os chunks).
+	var spawner := CreatureSpawner.new()
+	spawner.name = "Bichos"
+	spawner.chunks = chunks
+	spawner.root = chunks.y_root
+	spawner.players.append(state)
+	add_child(spawner)
+
+	# Entradas de masmorra (desenho no mundo + "E: entrar").
+	var dungeon_view := DungeonView.new()
+	dungeon_view.name = "Masmorras"
+	dungeon_view.state = state
+	dungeon_view.world_root = chunks.y_root
+	add_child(dungeon_view)
+
+	var cursor := TileCursor.new()
+	cursor.name = "TileCursor"
+	cursor.player = player
+	cursor.z_index = 3
+	world.add_child(cursor)
+
+	build_tool.name = "BuildTool"
+	build_tool.player = player
+	build_tool.z_index = 4
+	world.add_child(build_tool)
+
+	var dbg := ChunkDebug.new()
+	dbg.name = "ChunkDebug"
+	dbg.chunks = chunks
+	dbg.z_index = 5
+	world.add_child(dbg)
+
+	camera.name = "GameCamera"
+	camera.target = player
+	add_child(camera)
+	camera.make_current()
+
+	free_camera.name = "FreeCamera"
+	add_child(free_camera)
+
+	var hud := Hud.new()
+	hud.state = state
+	add_child(hud)
+
+	var inventory := InventoryMenu.new()
+	inventory.name = "InventoryMenu"
+	inventory.state = state
+	add_child(inventory)
+	inventory.toggled.connect(hud.set_inventory_open)
+
+	var build_menu := BuildMenu.new()
+	build_menu.name = "BuildMenu"
+	build_menu.tool = build_tool
+	add_child(build_menu)
+
+	var world_map := WorldMap.new()
+	world_map.name = "WorldMap"
+	world_map.state = state
+	add_child(world_map)
+
+	var debug_hud := DebugHud.new()
+	debug_hud.chunks = chunks
+	debug_hud.fog = fog
+	debug_hud.name = "DebugHud"
+	debug_hud.visible = false # F1 mostra
+	add_child(debug_hud)
+
+
+func _process(_delta: float) -> void:
+	# O mundo carrega em volta de cada jogador (e da câmera livre, se ativa).
+	var points: Array[Vector2] = [player.position]
+	if free_camera.is_current():
+		points.append(free_camera.global_position)
+	chunks.focus_points = points
+	# Do alto se vê mais longe: +3 tiles de visão por nível de altura.
+	fog.sight_radius = 11 + player.state.height_level * 3
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.keycode:
+		KEY_F1:
+			$DebugHud.visible = not $DebugHud.visible
+		KEY_F2:
+			if free_camera.is_current():
+				camera.make_current()
+			else:
+				free_camera.global_position = camera.global_position
+				free_camera.make_current()
+		KEY_F3:
+			var dbg := $World/ChunkDebug
+			dbg.visible = not dbg.visible
+		KEY_F4:
+			fog.layer.visible = not fog.layer.visible
+			chunks.set_reveal_all(not fog.layer.visible)
+		KEY_F6:
+			Game.start_world(randi())
+			get_tree().reload_current_scene()
+		KEY_F9:
+			Game.creative = not Game.creative
+		KEY_F7:
+			# Revela um círculo grande: serve para testar que a névoa
+			# revelada continua revelada depois de descarregar e recarregar.
+			fog.reveal_circle(Game.world_to_tile(get_viewport().get_camera_2d().global_position), 60)

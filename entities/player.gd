@@ -1,0 +1,276 @@
+class_name Player
+extends Node2D
+## O boneco de um jogador no mundo. Só anda, minera e desenha; os dados
+## (vida, inventário, posição "oficial") ficam no PlayerState.
+##
+## O movimento acontece na GRADE (em tiles), não em pixels: colisão vira uma
+## consulta simples em ChunkManager.get_walk_level() e é fácil para o host
+## conferir. A posição na tela é só Game.grid_to_world(state.grid_pos).
+##
+## Montanhas são escaláveis em DEGRAUS: dá para subir/descer 1 nível por vez
+## (rochedo -> montanha -> montanha alta -> pico). Penhasco de 2+ bloqueia.
+##
+## Este Node fica dentro do nó com Y-sort do ChunkManager: passa atrás de
+## árvores e montanhas. Para não "sumir" atrás delas, desenhamos também um
+## "fantasma" translúcido por cima de tudo: sobre o próprio boneco ele é
+## invisível (mesmas cores), mas atrás de uma árvore vira uma silhueta.
+
+const SPEED := 5.0 ## tiles por segundo
+const RADIUS := 0.28 ## "tamanho" do boneco para colisão, em tiles
+const MINE_REACH := CommandProcessor.MINE_REACH
+const MAX_STEP := 1 ## quantos níveis dá para subir/descer de uma vez
+const CLIMB_SPEED := 6.0 ## velocidade da animação de subida (níveis/s)
+const WALK_FPS := 8.0 ## quadros por segundo da caminhada
+const WALK_CYCLE := [1, 2, 3, 2] ## colunas da sprite sheet usadas ao andar
+const HIP_Y := -5.0 ## altura do corte tronco/pernas (px do mundo, a partir dos pés): só os pés e canelas vêm da caminhada
+
+var state: PlayerState
+## true no computador que controla este boneco (lê teclado e mouse).
+var is_local := true
+
+# --- Mineração (só no jogador local) ----------------------------------------
+var hover_tile := Vector2i.ZERO
+var can_mine_hover := false
+var mining_tile := Vector2i.ZERO
+var mining_progress := 0.0 ## 0..1 até sair o próximo item
+var is_mining := false
+
+var _facing := Vector2.RIGHT ## direção na tela para onde o boneco olha
+var _walk_time := 0.0
+var _moving := false
+var _ghost := Node2D.new()
+## Armas, ataques e dano recebido (filho deste nó).
+var combat := PlayerCombat.new()
+## Altura desenhada (em níveis), que "persegue" state.height_level suavemente.
+var _height_visual := 0.0
+## Deslocamento entre a posição do Node (usada para ordenar o desenho) e onde
+## o boneco é realmente desenhado.
+var _draw_offset := Vector2.ZERO
+
+
+func _ready() -> void:
+	# Sprite com "detalhe" (mais pixels que o mundo): filtro suave com mipmaps.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_ghost.z_as_relative = false
+	_ghost.z_index = 50
+	_ghost.modulate = Color(1, 1, 1, 0.35)
+	_ghost.draw.connect(func() -> void: _draw_body(_ghost, false))
+	add_child(_ghost)
+	combat.player = self
+	combat.name = "Combate"
+	add_child(combat)
+	_height_visual = state.height_level
+	_update_position()
+
+
+func _physics_process(delta: float) -> void:
+	if is_local:
+		_local_movement(delta)
+		_local_mining(delta)
+	_height_visual = move_toward(_height_visual, state.height_level, CLIMB_SPEED * delta)
+	_update_position()
+	queue_redraw()
+	_ghost.queue_redraw()
+
+
+## Posiciona o Node para a ordenação (Y-sort) e calcula onde desenhar.
+## No chão, ordena pela posição real. Em cima de um bloco, ordena logo DEPOIS
+## do bloco em que está pisando (centro do tile + quase meio tile), senão o
+## próprio bloco seria desenhado por cima do boneco.
+func _update_position() -> void:
+	var ground_pos := Game.grid_to_world(state.grid_pos)
+	var sort_pos := ground_pos
+	if state.height_level > 0 or _height_visual > 0.01:
+		var center := Vector2i(floori(state.grid_pos.x + 0.5), floori(state.grid_pos.y + 0.5))
+		sort_pos.y = Game.tile_to_world(center).y + Defs.TILE_H * 0.5 - 0.1
+	position = sort_pos
+	_draw_offset = ground_pos - sort_pos + Vector2(0, -_height_visual * Defs.LEVEL_HEIGHT)
+
+
+## Onde o boneco aparece na tela (a câmera segue isto).
+func visual_position() -> Vector2:
+	return global_position + _draw_offset
+
+
+# ===========================================================================
+#  Movimento
+# ===========================================================================
+
+func _local_movement(delta: float) -> void:
+	# WASD é relativo à TELA (W sobe na tela). Convertemos a direção da tela
+	# para a grade isométrica e normalizamos lá, para a velocidade em tiles
+	# ser sempre a mesma.
+	var input := Input.get_vector("mover_esquerda", "mover_direita", "mover_cima", "mover_baixo")
+	if Game.ui_blocking:
+		input = Vector2.ZERO # menu aberto: fica parado
+	if combat.is_dashing():
+		input = Vector2.ZERO # a investida da espada é que move
+	_moving = input != Vector2.ZERO
+	if not _moving:
+		return
+	_facing = input
+	_walk_time += delta
+	var gdir := Vector2(
+		input.x / Defs.TILE_W + input.y / Defs.TILE_H,
+		input.y / Defs.TILE_H - input.x / Defs.TILE_W).normalized()
+	_move(gdir * SPEED * delta)
+
+
+## Move com colisão, um eixo de cada vez (assim o boneco "desliza" nas paredes).
+func _move(d: Vector2) -> void:
+	var p := state.grid_pos
+	var nx := p + Vector2(d.x, 0.0)
+	if _is_free(nx):
+		p = nx
+	var ny := p + Vector2(0.0, d.y)
+	if _is_free(ny):
+		p = ny
+	state.grid_pos = p
+	# Atualiza em que altura está pisando (tile sob o centro do boneco).
+	var center := Vector2i(floori(p.x + 0.5), floori(p.y + 0.5))
+	var lvl := Game.chunks.get_walk_level(center)
+	if lvl >= 0:
+		state.height_level = lvl
+
+
+## Os 4 cantos do boneco estão em tiles onde dá para pisar, sem degrau
+## maior que MAX_STEP em relação à altura atual? (tile x ocupa x-0.5 .. x+0.5)
+func _is_free(p: Vector2) -> bool:
+	for ox in [-RADIUS, RADIUS]:
+		for oy in [-RADIUS, RADIUS]:
+			var t := Vector2i(floori(p.x + ox + 0.5), floori(p.y + oy + 0.5))
+			var lvl := Game.chunks.get_walk_level(t)
+			if lvl < 0 or absi(lvl - state.height_level) > MAX_STEP:
+				return false
+	return true
+
+
+# ===========================================================================
+#  Mineração manual: segura o botão esquerdo em cima de uma jazida
+# ===========================================================================
+
+func _local_mining(delta: float) -> void:
+	hover_tile = Game.world_to_tile(get_global_mouse_position())
+	can_mine_hover = _can_mine(hover_tile)
+	# Com menu aberto ou mouse em cima da HUD, o clique é da interface.
+	var mouse_on_ui := Game.ui_blocking or get_viewport().gui_get_hovered_control() != null
+	if mouse_on_ui or not (Input.is_action_pressed("minerar") and can_mine_hover):
+		is_mining = false
+		mining_progress = 0.0
+		return
+	if hover_tile != mining_tile or not is_mining:
+		mining_tile = hover_tile
+		mining_progress = 0.0
+	is_mining = true
+	_facing = (Game.tile_to_world(mining_tile) - Game.grid_to_world(state.grid_pos)).normalized()
+	var ore := Game.chunks.get_ore(mining_tile)
+	mining_progress += delta / float(Defs.ORE_INFO[ore]["hardness"])
+	if mining_progress >= 1.0:
+		mining_progress = 0.0
+		# Não mexemos no inventário aqui: pedimos ao "host" (Game) para minerar.
+		Game.submit_command(Commands.mine(mining_tile))
+
+
+func _can_mine(tile: Vector2i) -> bool:
+	return not Game.build_tool_active \
+		and Game.sim.building_at(tile) == null \
+		and Game.chunks.get_ore(tile) > Defs.Ore.NONE \
+		and Game.is_revealed(tile) \
+		and state.grid_pos.distance_to(Vector2(tile)) <= MINE_REACH
+
+
+# ===========================================================================
+#  Desenho (placeholder: explorador de capacete)
+# ===========================================================================
+
+func _draw() -> void:
+	_draw_body(self, true)
+
+
+## Linha da sprite sheet para a direção em que o boneco olha (na tela).
+## Ordem das linhas (ver tools/process_sprite.gd): baixo, cima, esquerda, direita.
+func _sprite_row() -> int:
+	if absf(_facing.x) > absf(_facing.y):
+		return 3 if _facing.x > 0.0 else 2
+	return 0 if _facing.y > 0.0 else 1
+
+
+func _draw_body(ci: CanvasItem, with_shadow: bool) -> void:
+	# Desenha no lugar real (inclui a altura da montanha), não no ponto de ordenação.
+	ci.draw_set_transform(_draw_offset)
+	if with_shadow:
+		_ellipse(ci, Vector2(0, 0), 7.0, 2.5, Color(0, 0, 0, 0.35))
+	# Atacando: animação do corpo com a arma (se tiver a arte).
+	var atk := combat.attack_sheet()
+	if atk and not is_mining:
+		atk.draw_frame(ci, _sprite_row(), combat.attack_col())
+		return
+	var sheet := CharacterSheet.get_default()
+	var mine_sheet := CharacterSheet.get_anim(CharacterSheet.ANIM_MINING)
+	if is_mining and mine_sheet:
+		# O golpe acompanha o progresso: quadro 4 (picareta no chão) chega
+		# junto com o item. Minério duro = golpe mais lento.
+		var col := mini(int(mining_progress * mine_sheet.cols), mine_sheet.cols - 1)
+		mine_sheet.draw_frame(ci, _sprite_row(), col)
+		return
+	# Com arma: pose segurando a arma (parado) ou andando com ela (se tiver arte).
+	var hold := combat.hold_sheet(_moving)
+	if hold and not is_mining:
+		var hc := combat.hold_col()
+		if _moving and combat.has_walk_art():
+			hc = WALK_CYCLE[int(_walk_time * WALK_FPS) % WALK_CYCLE.size()]
+		elif _moving and sheet:
+			# Sem arte de andar com arma: pernas da caminhada normal + tronco
+			# segurando a arma (cortados na cintura).
+			var wc: int = WALK_CYCLE[int(_walk_time * WALK_FPS) % WALK_CYCLE.size()]
+			sheet.draw_frame_band(ci, _sprite_row(), wc, HIP_Y, 2.0)
+			hold.draw_frame_band(ci, _sprite_row(), hc, -200.0, HIP_Y)
+			return
+		hold.draw_frame(ci, _sprite_row(), hc)
+		return
+	if sheet:
+		# Quadro 0 = parado; caminhada alterna 1,2,3,2 a WALK_FPS quadros/s.
+		var col := 0
+		if _moving:
+			col = WALK_CYCLE[int(_walk_time * WALK_FPS) % WALK_CYCLE.size()]
+		sheet.draw_frame(ci, _sprite_row(), col)
+	else:
+		_draw_placeholder(ci)
+	# Sem animação de mineração: picareta desenhada em código.
+	if is_mining:
+		var side := 1.0 if _facing.x >= 0.0 else -1.0
+		var swing := sin(Time.get_ticks_msec() * 0.025) * 0.8
+		var hand := Vector2(side * 5.0, -12)
+		var dir := _facing.rotated(swing * side)
+		ci.draw_line(hand, hand + dir * 9.0, Color("7a5a3a"), 2.0)
+		ci.draw_line(hand + dir * 9.0 + dir.orthogonal() * 3.0, hand + dir * 9.0 - dir.orthogonal() * 3.0, Color("b0b0b8"), 2.0)
+
+
+## Boneco desenhado em código, usado se a sprite sheet não existir.
+func _draw_placeholder(ci: CanvasItem) -> void:
+	var col: Color = state.color
+	var face_right := _facing.x >= 0.0
+	var side := 1.0 if face_right else -1.0
+	var bob := absf(sin(_walk_time * 12.0)) * 1.5 if _moving else 0.0
+	var step := sin(_walk_time * 12.0) * 2.0 if _moving else 0.0
+	# Pernas
+	ci.draw_rect(Rect2(-3.5, -5 + step * 0.5, 3, 5), Color("3b3b48"))
+	ci.draw_rect(Rect2(0.5, -5 - step * 0.5, 3, 5), Color("34343f"))
+	# Mochila (atrás do corpo)
+	ci.draw_rect(Rect2(-side * 6.0 - 2.0, -14 - bob, 4, 7), Color("6b4f32"))
+	# Corpo (macacão na cor do jogador)
+	ci.draw_rect(Rect2(-4, -14 - bob, 8, 10), col.darkened(0.15))
+	ci.draw_rect(Rect2(-4, -14 - bob, 8, 2), col)
+	# Cabeça + capacete
+	ci.draw_circle(Vector2(0, -18 - bob), 4.5, Color("f0c8a0"))
+	ci.draw_arc(Vector2(0, -18 - bob), 4.8, PI, TAU, 10, col.lightened(0.2), 3.0)
+	# Visor olhando para o lado
+	ci.draw_rect(Rect2(side * 1.0 - 1.0 + (1.0 if face_right else -1.0), -19 - bob, 3, 2), Color("2a3a4a"))
+
+
+static func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 16:
+		var a := TAU * i / 16.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	ci.draw_colored_polygon(pts, color)

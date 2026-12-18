@@ -1,0 +1,17 @@
+{
+  "anchor_x": 24.2,
+  "anchor_y": 84.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 84,
+  "frame_w": 49,
+  "origem": "Personagem/inicial.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.476
+}

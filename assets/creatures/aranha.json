@@ -1,0 +1,17 @@
+{
+  "anchor_x": 29.9,
+  "anchor_y": 54.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 54,
+  "frame_w": 60,
+  "origem": "Personagem/aranha.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 3.611
+}

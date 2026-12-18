@@ -1,0 +1,17 @@
+{
+  "anchor_x": 240.0,
+  "anchor_y": 412.0,
+  "cols": 1,
+  "detail": 3,
+  "frame_h": 412,
+  "frame_w": 480,
+  "origem": "Personagem/nucleo.jpeg",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 1.917
+}

@@ -1,0 +1,54 @@
+class_name Commands
+extends RefCounted
+## Comandos que os jogadores enviam. Um comando é um Dictionary pequeno e
+## serializável (vai direto por RPC na Etapa 6), por exemplo:
+##   {"t": "mine", "tile": Vector2i(7, -5)}
+## O jogador NUNCA altera o mundo direto: ele cria um comando e entrega para
+## Game.submit_command(). Hoje isso aplica na hora; na Etapa 6, o cliente
+## manda o comando para o host, que valida, aplica e avisa todo mundo.
+
+const MINE := "mine" ## tirar 1 item de uma jazida (mineração manual)
+
+
+static func mine(tile: Vector2i) -> Dictionary:
+	return {"t": MINE, "tile": tile}
+
+const MOVE_SLOT := "move_slot" ## arrastar item de um slot do inventário para outro
+
+
+## from/to: índices de slot (0..31 inventário, 100+ equipamento; ver PlayerState).
+static func move_slot(from: int, to: int) -> Dictionary:
+	return {"t": MOVE_SLOT, "from": from, "to": to}
+
+const BUILD := "build" ## construir (custo sai do núcleo)
+const REMOVE := "remove" ## desmontar (devolve o custo ao núcleo)
+const ROTATE := "rotate" ## girar uma esteira já construída
+const DEPOSIT := "deposit" ## guardar os itens do inventário no núcleo mais perto
+
+
+## tile = origem (canto de menor x/y) da construção; rot = 0..3 (Defs.DIRS).
+static func build(type: int, tile: Vector2i, rot: int) -> Dictionary:
+	return {"t": BUILD, "type": type, "tile": tile, "rot": rot}
+
+
+static func remove(tile: Vector2i) -> Dictionary:
+	return {"t": REMOVE, "tile": tile}
+
+
+static func rotate(tile: Vector2i, rot: int) -> Dictionary:
+	return {"t": ROTATE, "tile": tile, "rot": rot}
+
+
+static func deposit() -> Dictionary:
+	return {"t": DEPOSIT}
+
+const ENTER_DUNGEON := "enter_dungeon" ## descer pela entrada de masmorra mais perto
+const LEAVE_DUNGEON := "leave_dungeon" ## subir pela escada (ou portal) da masmorra
+
+
+static func enter_dungeon(id: String) -> Dictionary:
+	return {"t": ENTER_DUNGEON, "id": id}
+
+
+static func leave_dungeon() -> Dictionary:
+	return {"t": LEAVE_DUNGEON}
