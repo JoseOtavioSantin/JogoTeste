@@ -62,26 +62,66 @@ func check() -> void:
 
 
 ## Baixa e instala a versão nova; no fim reabre o jogo.
+## Tenta pelo Godot; se a conexão segura falhar (antivírus que inspeciona
+## downloads costuma causar isso), baixa pelo curl ou PowerShell do Windows,
+## que confiam nos mesmos certificados do navegador.
 func update() -> void:
 	if busy or not enabled():
 		return
 	busy = true
 	progress.emit("Baixando a versão nova...")
+	var url := "https://codeload.github.com/%s/zip/refs/heads/%s" % [REPO, BRANCH]
+	var zip_abs := ProjectSettings.globalize_path(ZIP_PATH)
 	var http := HTTPRequest.new()
 	http.download_file = ZIP_PATH
 	http.timeout = 300.0
+	http.max_redirects = 8
 	add_child(http)
-	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
-		http.queue_free()
-		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-			busy = false
-			progress.emit("Não deu para baixar (erro %d / %d). Tente de novo." % [result, code])
-			return
-		_install())
-	if http.request("https://codeload.github.com/%s/zip/refs/heads/%s" % [REPO, BRANCH]) != OK:
-		http.queue_free()
+	var err := http.request(url, ["User-Agent: Expedicao"])
+	var ok := false
+	var why := "não começou"
+	if err == OK:
+		var r: Array = await http.request_completed
+		ok = r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200
+		why = "%d / %d" % [r[0], r[1]]
+	http.queue_free()
+	if not ok and OS.get_name() == "Windows":
+		progress.emit("Baixando por outro caminho (Windows)...")
+		await get_tree().process_frame
+		ok = _download_windows(url, zip_abs)
+	if not ok:
 		busy = false
-		progress.emit("Não deu para começar o download.")
+		progress.emit("Não deu para baixar (erro %s). Confira a internet ou o antivírus e tente de novo." % why)
+		return
+	_install()
+
+
+func _download_windows(url: String, final_dest: String) -> bool:
+	# Baixa numa pasta sem acento (a do jogo tem "Expedição") e depois copia.
+	var dest := OS.get_environment("TEMP").path_join("expedicao_atualizacao.zip")
+	DirAccess.remove_absolute(dest)
+	var out := []
+	# curl.exe vem no Windows 10/11.
+	OS.execute("curl.exe", ["-L", "-f", "-s", "-o", dest, url], out)
+	if not _zip_ok(dest):
+		OS.execute("powershell.exe", ["-NoProfile", "-Command",
+			"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri '%s' -OutFile '%s'" % [url, dest]], out)
+	if not _zip_ok(dest):
+		return false
+	DirAccess.copy_absolute(dest, final_dest)
+	DirAccess.remove_absolute(dest)
+	return _zip_ok(final_dest)
+
+
+func _zip_ok(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var z := ZIPReader.new()
+	if z.open(path) != OK:
+		return false
+	var ok := z.get_files().size() > 10
+	z.close()
+	return ok
 
 
 func _install(relaunch := true) -> void:
