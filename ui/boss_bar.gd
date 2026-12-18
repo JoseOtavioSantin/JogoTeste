@@ -9,9 +9,8 @@ var _fade := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	custom_minimum_size = Vector2(520, 44)
-	position = Vector2(-260, 18)
+	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -26,6 +25,7 @@ func _process(delta: float) -> void:
 		set_meta("hp", k)
 		set_meta("rage", boss.enraged)
 	modulate.a = _fade
+	position = Vector2((get_viewport().get_visible_rect().size.x - size.x) / 2.0, 64)
 	queue_redraw()
 
 

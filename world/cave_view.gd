@@ -5,6 +5,7 @@ extends Node
 ## Sair faz o contrário. Só visual: não mexe em nada da simulação.
 
 const DARK := Color(0.12, 0.1, 0.18) ## cor do mundo lá dentro
+const NIGHT := Color(0.24, 0.28, 0.48) ## lá fora, de noite
 const FADE_TIME := 0.45 ## segundos para entrar/sair do escuro
 const GLOW_RADIUS := 13 ## tiles em volta do jogador onde acendemos brilhos
 const MAX_GLOWS := 40
@@ -135,20 +136,23 @@ func _process(delta: float) -> void:
 
 	chunks.roof_layer.modulate.a = 1.0 - _amount
 	chunks.roof_layer.visible = _amount < 0.999
-	_dark.visible = _amount > 0.001
-	_dark.color = Color.WHITE.lerp(_dark_target, _amount)
+	# Noite lá fora: tudo azulado e escuro (a tocha do jogador acende).
+	var night := Game.night_amount()
+	var outdoor := Color.WHITE.lerp(NIGHT, night)
+	_dark.visible = _amount > 0.001 or night > 0.001
+	_dark.color = outdoor.lerp(_dark_target, _amount)
 	_player_light.enabled = _dark.visible
-	_player_light.energy = 1.3 * _amount
+	_player_light.energy = 1.3 * maxf(_amount, night * 0.85)
 	_xray.set_shader_parameter("strength", _amount)
 	_xray.set_shader_parameter("player_pos", Game.grid_to_world(player.state.grid_pos))
 
 	# Lá dentro, o lado de fora vira breu (blocos pretos da altura do paredão).
 	# (Na masmorra não precisa: em volta das salas já é breu.)
-	chunks.void_layer.visible = _dark.visible and not in_dungeon
+	chunks.void_layer.visible = _amount > 0.001 and not in_dungeon
 	chunks.void_layer.modulate.a = _amount
-	if _dark.visible and not in_dungeon and tile != _void_center:
+	if _amount > 0.001 and not in_dungeon and tile != _void_center:
 		_update_void(tile)
-	elif (not _dark.visible or in_dungeon) and not _void_cells.is_empty():
+	elif (_amount <= 0.001 or in_dungeon) and not _void_cells.is_empty():
 		for t in _void_cells:
 			chunks.void_layer.erase_cell(t)
 		_void_cells.clear()

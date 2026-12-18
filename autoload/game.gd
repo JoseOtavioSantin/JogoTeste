@@ -272,3 +272,34 @@ func notify(text: String, color := Color("f2e8d5")) -> void:
 ## Treme a tela (golpes fortes, explosões). Desligável nas opções.
 func shake(amount: float) -> void:
 	shake_requested.emit(amount)
+
+
+# =============================================================================
+#  Dia e noite (pelo tempo de jogo; vai junto no save)
+# =============================================================================
+
+const DAY_LENGTH := 600.0 ## segundos de um dia inteiro (10 min)
+const DAY_START := 0.3 ## o mundo começa de manhã (7h12)
+
+
+## 0..1 ao longo do dia (0 = meia-noite, 0.5 = meio-dia).
+func day_phase() -> float:
+	return fmod(play_time / DAY_LENGTH + DAY_START, 1.0)
+
+
+## Número do dia (começa em 1).
+func day_number() -> int:
+	return int((play_time / DAY_LENGTH + DAY_START)) + 1
+
+
+## Quanto é noite: 0 = dia claro, 1 = noite fechada (com crepúsculo suave).
+func night_amount() -> float:
+	var p := day_phase()
+	# noite de 0.8 até 0.2 (passando pela meia-noite); crepúsculos de 0.06
+	if p >= 0.26 and p <= 0.74:
+		return 0.0
+	if p > 0.74 and p < 0.8:
+		return smoothstep(0.74, 0.8, p)
+	if p > 0.2 and p < 0.26:
+		return 1.0 - smoothstep(0.2, 0.26, p)
+	return 1.0

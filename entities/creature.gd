@@ -64,6 +64,9 @@ var _poison_acc := 0.0
 var _poison_by: PlayerState
 ## Quem morreu chama isto (o spawner das masmorras anota para não renascer logo).
 var on_death: Callable
+## Ataque à base: anda até raid_target (o acampamento) e rouba do estoque.
+var raid := false
+var raid_target := Vector2.ZERO
 
 
 func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
@@ -191,6 +194,12 @@ func _physics_process(delta: float) -> void:
 		_timer = _rng.randf_range(1.0, 2.5)
 
 	var dir := Vector2.ZERO
+	if raid and grid_pos.distance_to(raid_target) < 3.8:
+		_raid_steal()
+		return
+	if raid and _state != State.CACANDO:
+		_state = State.ANDANDO
+		_target = raid_target
 	match _state:
 		State.PARADO:
 			_timer -= delta
@@ -198,7 +207,9 @@ func _physics_process(delta: float) -> void:
 				_pick_wander_target()
 		State.ANDANDO:
 			var to := _target - grid_pos
-			if to.length() < 0.15:
+			if raid:
+				speed = info["run_speed"] * 0.6
+			if to.length() < 0.15 and not raid:
 				_state = State.PARADO
 				_timer = _rng.randf_range(1.5, 5.0)
 			else:
@@ -234,7 +245,7 @@ func _physics_process(delta: float) -> void:
 	if _moving:
 		var before := grid_pos
 		_move(dir * speed * delta)
-		if grid_pos.distance_squared_to(before) < 0.000001 and _state == State.ANDANDO:
+		if grid_pos.distance_squared_to(before) < 0.000001 and _state == State.ANDANDO and not raid:
 			_state = State.PARADO # bateu em algo: desiste do ponto
 			_timer = _rng.randf_range(0.5, 2.0)
 		_face_grid(dir)
@@ -614,3 +625,22 @@ func _draw_monster(h: float, tint: Color) -> void:
 ## Tamanho extra para acertar (chefes são grandes).
 func hit_radius() -> float:
 	return 0.0
+
+
+## Chegou ao acampamento: rouba um pouco do que tem mais e some.
+func _raid_steal() -> void:
+	var best := -1
+	var best_n := 0
+	for item in Game.sim.storage:
+		if Game.sim.storage[item] > best_n:
+			best_n = Game.sim.storage[item]
+			best = item
+	if best >= 0 and not Game.creative:
+		var n := maxi(1, int(best_n * 0.08))
+		Game.sim.storage[best] -= n
+		Game.sim.storage_changed.emit()
+		Game.notify("%s roubou %d %s do acampamento!" % [info["name"], n, Defs.item_name(best)], Color("ff7a5a"))
+	CombatFx.spawn(get_parent(), position, CombatFx.Kind.RING, Color("ff7a5a"), 18.0)
+	_dead = true
+	remove_from_group("creatures")
+	queue_free()

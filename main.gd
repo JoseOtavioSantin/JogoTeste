@@ -119,6 +119,17 @@ func _ready() -> void:
 	stations.state = state
 	stations.name = "Estacoes"
 	add_child(stations)
+	var raids := Raids.new()
+	raids.name = "Ataques"
+	raids.root = chunks.y_root
+	raids.state = state
+	add_child(raids)
+	var status_layer := CanvasLayer.new()
+	status_layer.layer = 5
+	add_child(status_layer)
+	var ws := WorldStatus.new()
+	ws.raids = raids
+	status_layer.add_child(ws)
 	var boss_layer := CanvasLayer.new()
 	boss_layer.layer = 9
 	add_child(boss_layer)
@@ -212,6 +223,8 @@ func _music_mood() -> String:
 		return "masmorra"
 	if cave_view.inside:
 		return "caverna"
+	if Game.night_amount() > 0.5:
+		return "noite"
 	return "planalto"
 
 
