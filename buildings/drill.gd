@@ -16,6 +16,7 @@ var progress := 0
 var buffer := 0
 var _out_index := 0 ## revezamento entre vizinhos
 var _neighbors: Array = []
+var _boost := 0.0
 
 
 func _init() -> void:
@@ -39,6 +40,12 @@ func is_working() -> bool:
 
 func tick(sim: Simulation) -> void:
 	if buffer < BUFFER_MAX:
+		# Com energia: 60% mais rápida (conta 1,6 por tick).
+		if is_powered(sim):
+			_boost += 0.6
+			if _boost >= 1.0:
+				_boost -= 1.0
+				progress += 1
 		progress += 1
 		if progress >= interval:
 			progress = 0
@@ -74,3 +81,10 @@ func load_data(d: Dictionary) -> void:
 	buffer = d.get("buffer", 0)
 	_out_index = d.get("out", 0)
 	_neighbors = neighbors()
+
+
+func take_item(_sim: Simulation) -> int:
+	if buffer > 0:
+		buffer -= 1
+		return ore_item
+	return Defs.Item.NONE

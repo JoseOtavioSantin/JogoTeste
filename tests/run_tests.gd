@@ -24,6 +24,8 @@ func _process(_delta: float) -> bool:
 
 
 func _run() -> void:
+	var logger := ErrorCounter.new()
+	OS.add_logger(logger)
 	game = root.get_node("Game")
 	defs = root.get_node("Defs")
 	var only := OS.get_cmdline_user_args()
@@ -43,7 +45,11 @@ func _run() -> void:
 				continue
 			_current = "%s::%s" % [f.get_basename(), name]
 			var before := failures
+			logger.errors.clear()
 			await obj.call(name, self)
+			for e in logger.errors:
+				failures += 1
+				printerr("    erro de script em %s: %s" % [_current, e])
 			print(("  ok   " if failures == before else "  FALHOU ") + _current)
 	print("\n%d verificações, %d falhas" % [checks, failures])
 	print("RESULTADO: " + ("OK" if failures == 0 else "FALHOU"))
@@ -61,3 +67,18 @@ func check(cond: bool, msg: String) -> void:
 func frames(n := 1) -> void:
 	for i in n:
 		await process_frame
+
+
+## Conta erros de script durante cada teste (um erro em runtime vira falha).
+class ErrorCounter extends Logger:
+	var errors: Array[String] = []
+	var _mutex := Mutex.new()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT or error_type == ERROR_TYPE_ERROR:
+			_mutex.lock()
+			errors.append("%s (%s:%d %s)" % [rationale if rationale != "" else code, file.get_file(), line, function])
+			_mutex.unlock()
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass

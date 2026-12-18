@@ -67,7 +67,8 @@ func _draw() -> void:
 			continue
 		var shape := sim.conveyor_shape(b)
 		visible_belts.append([b, c, shape])
-		draw_conveyor(self, c, b.rot, t, Color.WHITE, shape["side"], shape["cap_back"], shape["cap_front"])
+		var fast: bool = b.type == Defs.Building.ESTEIRA_RAPIDA
+		draw_conveyor(self, c, b.rot, t * (2.0 if fast else 1.0), Color(1.0, 0.92, 0.8) if fast else Color.WHITE, shape["side"], shape["cap_back"], shape["cap_front"])
 	# Itens por cima de todas as esteiras (um item na divisa não fica cortado).
 	for e in visible_belts:
 		if not e[0].items.is_empty():
@@ -79,7 +80,7 @@ func _draw_items(cv: Conveyor, c: Vector2, side: Vector2i) -> void:
 	for i in cv.items.size():
 		var p: float = cv.pos[i]
 		if cv.moving[i]:
-			p = minf(p + Conveyor.SPEED * sim.alpha, 1.0)
+			p = minf(p + cv.speed * sim.alpha, 1.0)
 		var at := c + iso(belt_at(d, Vector2(side), p, 0.0)) + Vector2(0, -2)
 		ellipse(self, at + Vector2(0, 5), 4.5, Color(0, 0, 0, 0.3)) # sombra
 		draw_texture_rect(UiStyle.item_icon(cv.items[i]), Rect2(at - Vector2(6, 6), Vector2(12, 12)), false)
@@ -240,6 +241,8 @@ static func draw_type(ci: CanvasItem, type: int, c: Vector2, rot: int, t: float,
 		Defs.Building.ESTEIRA: draw_conveyor(ci, c, rot, t, mod)
 		Defs.Building.BROCA, Defs.Building.BROCA_2, Defs.Building.BROCA_3: draw_drill(ci, c, t * 3.0, Color("9a9a9a"), mod)
 		Defs.Building.NUCLEO: draw_core(ci, c, t, mod)
+		Defs.Building.ESTEIRA_RAPIDA: draw_conveyor(ci, c, rot, t * 2.0, mod * Color(1.0, 0.92, 0.8))
+		_: draw_machine(ci, type, c, rot, t, mod, null)
 
 
 ## Construção alta (broca/núcleo): um Node2D leve dentro do YSort.
@@ -269,6 +272,8 @@ class TallView extends Node2D:
 			BuildingRenderer.draw_drill(self, Vector2.ZERO, _angle, col)
 		elif b is Core:
 			BuildingRenderer.draw_core(self, Vector2.ZERO, BuildingRenderer.sim_time(Game.sim))
+		else:
+			BuildingRenderer.draw_machine(self, b.type, Vector2.ZERO, b.rot, BuildingRenderer.sim_time(Game.sim), Color.WHITE, b)
 
 
 ## Elipse "deitada" (raio r na horizontal, r/2 na vertical), cheia.
@@ -318,3 +323,98 @@ static func draw_sheet(ci: CanvasItem, sh: CharacterSheet, frame: int, c: Vector
 	# lado (ex.: o operário da broca), o prédio continua centrado nos tiles.
 	var dst := Rect2(Vector2(foot.x - sh.anchor.x / k, foot.y - fh / k + 1.0).round(), Vector2(fw, fh) / k)
 	ci.draw_texture_rect_region(sh.texture, dst, src, mod)
+
+
+# =============================================================================
+#  Máquinas (desenho em código até chegar a arte)
+# =============================================================================
+
+## Seta no chão apontando para rot (divisor, filtro, braço, túnel, baú).
+static func _arrow(ci: CanvasItem, c: Vector2, rot: int, col: Color, mod: Color) -> void:
+	var d := Vector2(Defs.DIRS[rot])
+	var s := Vector2(-d.y, d.x)
+	_poly(ci, c, [d * 0.42, d * 0.05 + s * 0.25, d * 0.05 - s * 0.25], col * mod)
+
+
+## Desenha uma máquina. b = a construção de verdade (null na prévia/menu).
+static func draw_machine(ci: CanvasItem, type: int, c: Vector2, rot: int, t: float, mod: Color, b: Building) -> void:
+	match type:
+		Defs.Building.FORNALHA:
+			var on: bool = b != null and b.is_working()
+			var tc := draw_box(ci, c, 2, 16.0, Color("6a5a50"), Color("5a463a"), mod)
+			_poly(ci, tc, [Vector2(-0.75, -0.75), Vector2(0.75, -0.75), Vector2(0.75, 0.75), Vector2(-0.75, 0.75)], Color("3a2e28") * mod)
+			# chaminé
+			var ch := tc + iso(Vector2(-0.4, -0.4))
+			ci.draw_rect(Rect2(ch + Vector2(-4, -18), Vector2(8, 18)), Color("4a3a32") * mod)
+			ci.draw_rect(Rect2(ch + Vector2(-5, -20), Vector2(10, 3)), Color("2a201c") * mod)
+			# boca do fogo (face da frente)
+			var mouth := c + iso(Vector2(0.95, 0.3)) + Vector2(0, -6)
+			ci.draw_colored_polygon(PackedVector2Array([mouth + Vector2(-5, 3), mouth + Vector2(-5, -3), mouth + Vector2(2, -6), mouth + Vector2(2, 0)]), (Color("ffb040") if on else Color("2a1a12")) * mod)
+			if on:
+				var f := 0.5 + 0.5 * sin(t * 9.0)
+				ci.draw_circle(mouth + Vector2(-1, -1), 3.0 + f, Color(1.0, 0.6, 0.2, 0.5) * mod)
+				for k in 3:
+					var sm := ch + Vector2(sin(t * 1.5 + k) * 3.0, -24 - fmod(t * 10.0 + k * 7.0, 20.0))
+					ci.draw_circle(sm, 2.5 + k * 0.5, Color(0.5, 0.5, 0.5, 0.35) * mod)
+		Defs.Building.BANCADA:
+			var tc := draw_box(ci, c, 2, 10.0, Color("9a6a3a"), Color("6a4424"), mod)
+			ci.draw_rect(Rect2(tc + Vector2(-10, -6), Vector2(12, 4)), Color("8a8e98") * mod) # bigorna
+			ci.draw_rect(Rect2(tc + Vector2(-7, -2), Vector2(6, 4)), Color("5a5e68") * mod)
+			ci.draw_line(tc + Vector2(6, -2), tc + Vector2(12, -10), Color("6a4424") * mod, 2.0) # martelo
+			ci.draw_rect(Rect2(tc + Vector2(9, -13), Vector2(7, 4)), Color("9a9ea8") * mod)
+		Defs.Building.DIVISOR, Defs.Building.FILTRO:
+			var tc := draw_box(ci, c, 1, 5.0, Color("6a6e78") if type == Defs.Building.DIVISOR else Color("5a7a6a"), Color("4a4e58"), mod)
+			_arrow(ci, tc, rot, CHEVRON, mod)
+			_arrow(ci, tc, (rot + 1) % 4, Color(CHEVRON, 0.5), mod)
+			_arrow(ci, tc, (rot + 3) % 4, Color(CHEVRON, 0.5), mod)
+			if b is ItemFilter and b.filter != Defs.Item.NONE:
+				ci.draw_texture_rect(UiStyle.item_icon(b.filter), Rect2(tc + Vector2(-5, -12), Vector2(10, 10)), false, mod)
+		Defs.Building.TUNEL:
+			var tc := draw_box(ci, c, 1, 7.0, Color("5a5048"), Color("3a322c"), mod)
+			_poly(ci, tc, [Vector2(-0.3, -0.3), Vector2(0.3, -0.3), Vector2(0.3, 0.3), Vector2(-0.3, 0.3)], Color("141010") * mod)
+			_arrow(ci, tc, rot, CHEVRON, mod)
+		Defs.Building.BAU:
+			var tc := draw_box(ci, c, 1, 9.0, Color("8a5a30"), Color("6a4224"), mod)
+			ci.draw_line(tc + iso(Vector2(-0.45, 0.45)) + Vector2(0, 4), tc + iso(Vector2(0.45, 0.45)) + Vector2(0, 4), Color("d8b050") * mod, 1.5)
+			_arrow(ci, tc, rot, Color(CHEVRON, 0.8), mod)
+			if b is StorageChest and b.total() > 0:
+				var k := float(b.total()) / StorageChest.CAP
+				ci.draw_rect(Rect2(tc + Vector2(-6, -12), Vector2(12 * k, 2)), Color("8fd06a") * mod)
+		Defs.Building.BRACO:
+			ellipse(ci, c, 6.0, Color("4a4e58") * mod)
+			var sw: float = b.swing() if b is Inserter else fmod(t, 1.0)
+			var d := Vector2(Defs.DIRS[rot])
+			var hand := c + iso(d * lerpf(0.45, -0.45, sw)) + Vector2(0, -10)
+			var elbow := c + Vector2(0, -14)
+			ci.draw_line(c + Vector2(0, -2), elbow, Color("c8a040") * mod, 2.5)
+			ci.draw_line(elbow, hand, Color("c8a040") * mod, 2.0)
+			ci.draw_circle(hand, 2.5, Color("8a8e98") * mod)
+			if b is Inserter and b.held != Defs.Item.NONE:
+				ci.draw_texture_rect(UiStyle.item_icon(b.held), Rect2(hand - Vector2(5, 7), Vector2(10, 10)), false, mod)
+			_arrow(ci, c, rot, Color(CHEVRON, 0.7), mod)
+		Defs.Building.GERADOR:
+			var on: bool = b != null and b.is_working()
+			var tc := draw_box(ci, c, 2, 14.0, Color("5a6a7a"), Color("3a4a5a"), mod)
+			ellipse(ci, tc, 12.0, Color("2a3440") * mod)
+			for k in 4:
+				var a := (t * 4.0 if on else 0.0) + k * TAU / 4.0
+				var tip := Vector2.from_angle(a) * 10.0
+				ci.draw_line(tc, tc + Vector2(tip.x, tip.y * 0.5), Color("a8b0bc") * mod, 2.0)
+			var glow := Color("7fe0ff") if on else Color("3a4a5a")
+			ci.draw_circle(tc + Vector2(0, -12), 3.0, glow * mod)
+			if on:
+				ellipse(ci, tc + Vector2(0, -12), 8.0 + sin(t * 6.0) * 2.0, Color(0.5, 0.9, 1.0, 0.2) * mod)
+		Defs.Building.TORRE:
+			var tc := draw_box(ci, c, 2, 18.0, Color("6a6e78"), Color("4a4e58"), mod)
+			var aim: Vector2 = iso(b.aim).normalized() if b is Turret else Vector2.from_angle(t)
+			var head := tc + Vector2(0, -8)
+			ellipse(ci, head + Vector2(0, 4), 9.0, Color("3a3e48") * mod)
+			ci.draw_circle(head, 7.0, Color("8a8e98") * mod)
+			ci.draw_line(head, head + aim * 14.0, Color("2a2e38") * mod, 4.0)
+			if b is Turret:
+				if b.ammo <= 0 and not Game.creative:
+					ci.draw_string(ThemeDB.fallback_font, head + Vector2(-3, -12), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff6a4a"))
+				var k := float(b.ammo) / Turret.AMMO_MAX
+				ci.draw_rect(Rect2(tc + Vector2(-10, 6), Vector2(20 * k, 2)), Color("e8c060") * mod)
+		_:
+			draw_box(ci, c, Defs.BUILDING_INFO.get(type, {}).get("size", 1), 8.0, Color("777777"), Color("555555"), mod)

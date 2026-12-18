@@ -61,6 +61,8 @@ var chunks: ChunkManager
 
 ## Construções, esteiras e estoque do núcleo (Etapa 3).
 var sim: Simulation
+## Nó com Y-sort do mundo (torres e efeitos põem coisas aqui). main.gd define.
+var world_root: Node2D
 
 ## Acampamento inicial: 5x5 a partir deste tile (centro em 0,0 = ponto de pouso).
 const CORE_ORIGIN := Vector2i(-2, -2) # acampamento 5x5: tiles -2..2

@@ -68,3 +68,24 @@ static func use_item(slot: int) -> Dictionary:
 
 static func open_chest(dungeon_id: String, index: int) -> Dictionary:
 	return {"t": OPEN_CHEST, "id": dungeon_id, "index": index}
+
+const CRAFT := "craft" ## fazer uma receita da bancada
+const TAKE_CHEST := "take_chest" ## pegar tudo de um baú construído
+const SET_FILTER := "set_filter" ## escolher o item de um filtro
+const RESEARCH := "research" ## pesquisar uma tecnologia
+
+
+static func craft(recipe: int) -> Dictionary:
+	return {"t": CRAFT, "recipe": recipe}
+
+
+static func take_chest(tile: Vector2i) -> Dictionary:
+	return {"t": TAKE_CHEST, "tile": tile}
+
+
+static func set_filter(tile: Vector2i, item: int) -> Dictionary:
+	return {"t": SET_FILTER, "tile": tile, "item": item}
+
+
+static func research(tech: String) -> Dictionary:
+	return {"t": RESEARCH, "tech": tech}

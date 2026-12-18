@@ -16,6 +16,8 @@ var items := PackedInt32Array() ## Defs.Item de cada item
 var pos := PackedFloat32Array() ## posição 0..1 de cada item
 ## 1 = o item andou no último tick (o desenho interpola só quem anda).
 var moving := PackedByteArray()
+## Velocidade (por tick). A esteira rápida usa o dobro.
+var speed := SPEED
 
 
 func _init() -> void:
@@ -40,7 +42,7 @@ func tick(sim: Simulation) -> void:
 	# 2) Todos andam, respeitando o item da frente.
 	for i in items.size():
 		var limit := 1.0 if i == 0 else pos[i - 1] - SPACING
-		var p := minf(pos[i] + SPEED, limit)
+		var p := minf(pos[i] + speed, limit)
 		moving[i] = 1 if p > pos[i] else 0
 		pos[i] = maxf(p, pos[i])
 
@@ -68,3 +70,14 @@ func load_data(d: Dictionary) -> void:
 	pos = d.get("pos", PackedFloat32Array())
 	moving = PackedByteArray()
 	moving.resize(items.size())
+
+
+## Braço pega o item mais à frente (se já chegou ao fim).
+func take_item(_sim: Simulation) -> int:
+	if items.is_empty() or pos[0] < 0.6:
+		return Defs.Item.NONE
+	var it := items[0]
+	items.remove_at(0)
+	pos.remove_at(0)
+	moving.remove_at(0)
+	return it

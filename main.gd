@@ -85,6 +85,7 @@ func _ready() -> void:
 	dungeon_view.world_root = chunks.y_root
 	add_child(dungeon_view)
 	Drops.root = chunks.y_root
+	Game.world_root = chunks.y_root
 
 	var cursor := TileCursor.new()
 	cursor.name = "TileCursor"
@@ -114,6 +115,10 @@ func _ready() -> void:
 	var hud := Hud.new()
 	hud.state = state
 	add_child(hud)
+	var stations := StationPanel.new()
+	stations.state = state
+	stations.name = "Estacoes"
+	add_child(stations)
 	var boss_layer := CanvasLayer.new()
 	boss_layer.layer = 9
 	add_child(boss_layer)

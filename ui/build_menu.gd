@@ -53,7 +53,7 @@ func _ready() -> void:
 	outer.add_child(sub)
 
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	outer.add_child(grid)
@@ -65,7 +65,7 @@ func _ready() -> void:
 		_buttons.append(b)
 
 	var foot := Label.new()
-	foot.text = "Clique para escolher  ·  P / Esc: fechar"
+	foot.text = "Clique para escolher  ·  T: pesquisa  ·  P / Esc: fechar"
 	foot.add_theme_font_size_override("font_size", 12)
 	foot.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -106,6 +106,12 @@ func set_open(open: bool) -> void:
 
 ## Escolheu no menu: fica com a construção na mão e fecha a tela.
 func _choose(type: int) -> void:
+	if not Defs.building_unlocked(type):
+		var tech: String = Defs.BUILDING_INFO[type]["tech"]
+		Game.notify("Pesquise \"%s\" primeiro (tecla T)." % Defs.TECHS[tech]["name"], Color("e0a050"))
+		Sfx.play("ui_back")
+		return
+	Sfx.play("ui")
 	if tool.selected != type:
 		tool.select(type)
 	set_open(false)
@@ -202,6 +208,10 @@ class BuildButton extends Control:
 		draw_rect(r.grow(-1), border, false, 3.0 if selected else 2.0)
 		var info: Dictionary = Defs.BUILDING_INFO[type]
 		UiStyle.draw_text(self, Vector2(58, 20), info["name"], 15, UiStyle.TEXT)
+		if not Defs.building_unlocked(type):
+			draw_rect(r, Color(0, 0, 0, 0.55))
+			UiStyle.draw_text(self, Vector2(58, 41), "Pesquisa: " + Defs.TECHS[info["tech"]]["name"], 12, Color("e0a050"))
+			return
 		# Custo: ícone + número (vermelho se o núcleo não tem)
 		var x := 58.0
 		for item in info["cost"]:

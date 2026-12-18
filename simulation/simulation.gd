@@ -42,15 +42,41 @@ func advance(delta: float) -> void:
 	alpha = _acc / DT
 
 
-## Um passo da simulação. Ordem fixa: brocas -> esteiras (núcleo só recebe).
+## Um passo da simulação. Ordem fixa: geradores -> brocas e máquinas ->
+## esteiras (núcleo e bancada não fazem nada sozinhos).
 func tick() -> void:
 	tick_count += 1
+	if tick_count % 20 == 0 or _power_dirty:
+		_update_power()
 	for b in buildings.values():
-		if b is Drill:
+		if b is Generator:
+			b.tick(self)
+	for b in buildings.values():
+		if not (b is Conveyor or b is Generator or b is Core):
 			b.tick(self)
 	for b in buildings.values():
 		if b is Conveyor:
 			b.tick(self)
+
+
+# Energia: centros dos geradores queimando agora (atualizado 1x por segundo).
+var _power: Array[Vector2] = []
+var _power_dirty := true
+
+
+func _update_power() -> void:
+	_power_dirty = false
+	_power.clear()
+	for b in buildings.values():
+		if b is Generator and b.is_working():
+			_power.append(b.grid_center())
+
+
+func is_powered(p: Vector2) -> bool:
+	for g in _power:
+		if g.distance_to(p) <= Generator.RADIUS:
+			return true
+	return false
 
 
 # =============================================================================
@@ -139,6 +165,22 @@ static func new_building(type: int) -> Building:
 			b = Drill.new()
 			b.type = type
 		Defs.Building.NUCLEO: b = Core.new()
+		Defs.Building.FORNALHA: b = Furnace.new()
+		Defs.Building.DIVISOR: b = Splitter.new()
+		Defs.Building.FILTRO: b = ItemFilter.new()
+		Defs.Building.TUNEL: b = Tunnel.new()
+		Defs.Building.BAU: b = StorageChest.new()
+		Defs.Building.BRACO: b = Inserter.new()
+		Defs.Building.GERADOR: b = Generator.new()
+		Defs.Building.TORRE: b = Turret.new()
+		Defs.Building.ESTEIRA_RAPIDA:
+			b = Conveyor.new()
+			b.type = type
+			b.speed = Conveyor.SPEED * 2.0
+		Defs.Building.BANCADA:
+			b = Building.new()
+			b.type = type
+			b.size = 2
 		_: return null
 	return b
 

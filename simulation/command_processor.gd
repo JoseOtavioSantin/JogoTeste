@@ -39,6 +39,14 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 			return _use_item(cmd, peer_id)
 		Commands.OPEN_CHEST:
 			return _open_chest(cmd, peer_id)
+		Commands.CRAFT:
+			return _craft(cmd, peer_id)
+		Commands.TAKE_CHEST:
+			return _take_chest(cmd, peer_id)
+		Commands.SET_FILTER:
+			return _set_filter(cmd, peer_id)
+		Commands.RESEARCH:
+			return _research(cmd)
 	push_warning("Comando desconhecido de %d: %s" % [peer_id, cmd])
 	return false
 
@@ -135,6 +143,8 @@ func _build(cmd: Dictionary, peer_id: int) -> bool:
 	var info: Dictionary = Defs.BUILDING_INFO[type]
 	if not info["menu"]:
 		return false # núcleo não se constrói pelo menu
+	if not Defs.building_unlocked(type):
+		return false # falta pesquisar
 	var n: int = info["size"]
 	if not _in_build_reach(player, Vector2(tile) + Vector2(n - 1, n - 1) / 2.0):
 		return false
@@ -171,6 +181,9 @@ func _remove(cmd: Dictionary, peer_id: int) -> bool:
 	var cost: Dictionary = Defs.BUILDING_INFO[b.type]["cost"]
 	for item in cost:
 		Game.sim.store(item, cost[item])
+	if b is StorageChest: # o que estava no baú vai para o acampamento
+		for item in b.items:
+			Game.sim.store(item, b.items[item])
 	return true
 
 
@@ -299,3 +312,112 @@ func _open_chest(cmd: Dictionary, peer_id: int) -> bool:
 ## Nível do jogador para poder entrar numa masmorra (XP libera as áreas).
 static func required_level(d: Dictionary) -> int:
 	return 1 + (int(d["level"]) - 1) * 2
+
+
+const STATION_REACH := 3.5 ## distância da bancada/baú para usar
+
+
+## Construção de um tipo perto do jogador (a mais perto), ou null.
+func _near_building(player: PlayerState, type: int, reach := STATION_REACH) -> Building:
+	var best: Building = null
+	var best_d := reach
+	for b: Building in Game.sim.buildings.values():
+		if b.type == type:
+			var d: float = player.grid_pos.distance_to(b.grid_center()) - b.size * 0.5
+			if d <= best_d:
+				best_d = d
+				best = b
+	return best
+
+
+## Quanto o jogador tem de um item (mochila + acampamento).
+static func available(player: PlayerState, item: int) -> int:
+	return player.count_of(item) + Game.sim.storage.get(item, 0)
+
+
+static func can_craft(player: PlayerState, recipe: Dictionary) -> bool:
+	if not Defs.has_tech(recipe.get("tech", "")):
+		return false
+	if Game.creative:
+		return true
+	for item in recipe["cost"]:
+		if available(player, item) < recipe["cost"][item]:
+			return false
+	return true
+
+
+## Bancada: gasta da mochila primeiro, o resto do acampamento.
+func _craft(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var i := int(cmd.get("recipe", -1))
+	if player == null or i < 0 or i >= Defs.RECIPES.size():
+		return false
+	if _near_building(player, Defs.Building.BANCADA) == null:
+		return false
+	var r: Dictionary = Defs.RECIPES[i]
+	if not can_craft(player, r):
+		return false
+	# Precisa caber na mochila.
+	if not player.can_add(r["out"]):
+		return false
+	if not Game.creative:
+		for item in r["cost"]:
+			var need: int = r["cost"][item]
+			var from_bag := mini(need, player.count_of(item))
+			if from_bag > 0:
+				player.remove_item(item, from_bag)
+			if need - from_bag > 0:
+				Game.sim.storage[item] -= need - from_bag
+		Game.sim.storage_changed.emit()
+	var left := player.add_item(r["out"], r["n"])
+	if left > 0:
+		Drops.spawn(player.grid_pos, {r["out"]: left})
+	return true
+
+
+func _take_chest(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var b := Game.sim.building_at(cmd.get("tile", Vector2i.ZERO)) if Game.sim else null
+	if player == null or not (b is StorageChest):
+		return false
+	if player.grid_pos.distance_to(b.grid_center()) > STATION_REACH:
+		return false
+	var took := false
+	for item in b.items.keys():
+		var left := player.add_item(item, b.items[item])
+		if left < b.items[item]:
+			took = true
+		if left == 0:
+			b.items.erase(item)
+		else:
+			b.items[item] = left
+	return took
+
+
+func _set_filter(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var b := Game.sim.building_at(cmd.get("tile", Vector2i.ZERO)) if Game.sim else null
+	if player == null or not (b is ItemFilter):
+		return false
+	if player.grid_pos.distance_to(b.grid_center()) > STATION_REACH:
+		return false
+	b.filter = int(cmd.get("item", Defs.Item.NONE))
+	return true
+
+
+## Pesquisa: gasta do acampamento. Precisa das anteriores.
+func _research(cmd: Dictionary) -> bool:
+	var tech := str(cmd.get("tech", ""))
+	if not Defs.TECHS.has(tech):
+		return false
+	var done: Dictionary = Game.world_state.get("research", {})
+	if done.has(tech):
+		return false
+	for need in Defs.TECHS[tech]["needs"]:
+		if not done.has(need) and not Game.creative:
+			return false
+	if not Game.sim.take_items(Defs.TECHS[tech]["cost"]):
+		return false
+	done[tech] = true
+	Game.world_state["research"] = done
+	return true

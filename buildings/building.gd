@@ -59,3 +59,32 @@ func save_data() -> Dictionary:
 ## Volta ao estado salvo por save_data().
 func load_data(_d: Dictionary) -> void:
 	pass
+
+
+# =============================================================================
+#  Ajudas comuns das máquinas
+# =============================================================================
+
+var _out_i := 0 ## revezamento ao entregar
+
+
+## Entrega 1 item para o próximo vizinho que aceitar (pares [fora, dentro],
+## como neighbors()). Devolve true se alguém aceitou.
+func push_out(sim: Simulation, item: int, pairs: Array) -> bool:
+	for k in pairs.size():
+		var pair: Array = pairs[(_out_i + k) % pairs.size()]
+		var b := sim.building_at(pair[0])
+		if b and b != self and b.accept_item(sim, item, pair[1]):
+			_out_i = (_out_i + k + 1) % pairs.size()
+			return true
+	return false
+
+
+## Braço mecânico pede um item: devolve o item (e o tira daqui) ou NONE.
+func take_item(_sim: Simulation) -> int:
+	return Defs.Item.NONE
+
+
+## Tem energia de um gerador perto?
+func is_powered(sim: Simulation) -> bool:
+	return sim.is_powered(grid_center())

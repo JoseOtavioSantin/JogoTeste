@@ -397,7 +397,8 @@ const CREATURE_INFO := {
 
 
 ## (Novos tipos sempre no FIM: o número de cada tipo vai em comandos de rede.)
-enum Building { NONE, NUCLEO, BROCA, ESTEIRA, BROCA_2, BROCA_3 }
+enum Building { NONE, NUCLEO, BROCA, ESTEIRA, BROCA_2, BROCA_3,
+	FORNALHA, BANCADA, DIVISOR, TUNEL, BAU, FILTRO, BRACO, ESTEIRA_RAPIDA, GERADOR, TORRE }
 
 ## Direções na GRADE (rot 0..3). Na tela isométrica:
 ##   0 = +x (desce para a direita), 1 = +y (desce para a esquerda),
@@ -421,10 +422,93 @@ const BUILDING_INFO := {
 		"desc": "Nível 3. Movida a Cristal Pulsante: a mais rápida. Construa em cima de uma broca menor para evoluir."},
 	Building.ESTEIRA: {"name": "Esteira", "size": 1, "cost": {Item.MINERIO_COBRE: 1}, "solid": false, "menu": true, "rotates": true,
 		"desc": "Leva itens na direção da seta. R gira; arraste para fazer uma linha."},
+	Building.FORNALHA: {"name": "Fornalha", "size": 2, "cost": {Item.MINERIO_FERRO: 20, Item.CARVAO: 10}, "solid": true, "menu": true, "rotates": false, "tech": "fundicao",
+		"desc": "Derrete minério em barras queimando carvão. Esteiras trazem minério e carvão; as barras saem por esteiras encostadas."},
+	Building.BANCADA: {"name": "Bancada do ferreiro", "size": 2, "cost": {Item.MINERIO_FERRO: 15, Item.MINERIO_COBRE: 10}, "solid": true, "menu": true, "rotates": false,
+		"desc": "Faça armas, armaduras, poções e munição. Chegue perto e aperte E. Usa o que está na mochila e no acampamento."},
+	Building.DIVISOR: {"name": "Divisor", "size": 1, "cost": {Item.BARRA_FERRO: 2, Item.BARRA_COBRE: 2}, "solid": false, "menu": true, "rotates": true, "tech": "logistica",
+		"desc": "Reparte os itens entre a frente e os dois lados, um para cada."},
+	Building.TUNEL: {"name": "Esteira subterrânea", "size": 1, "cost": {Item.BARRA_FERRO: 4}, "solid": false, "menu": true, "rotates": true, "tech": "logistica",
+		"desc": "Passa por baixo de até 5 tiles. Ponha uma entrada e, mais à frente, outra virada para o mesmo lado (a saída)."},
+	Building.BAU: {"name": "Baú", "size": 1, "cost": {Item.MINERIO_FERRO: 8}, "solid": true, "menu": true, "rotates": true,
+		"desc": "Guarda até 200 itens que chegam por esteira e solta na frente (seta). E perto: pega tudo para a mochila."},
+	Building.FILTRO: {"name": "Filtro", "size": 1, "cost": {Item.BARRA_COBRE: 4, Item.CRISTAL_PULSANTE: 1}, "solid": false, "menu": true, "rotates": true, "tech": "logistica",
+		"desc": "O item escolhido segue em frente; o resto sai pelos lados. E com um item na mão escolhe o filtro."},
+	Building.BRACO: {"name": "Braço mecânico", "size": 1, "cost": {Item.BARRA_FERRO: 3, Item.BARRA_COBRE: 3}, "solid": false, "menu": true, "rotates": true, "tech": "automacao",
+		"desc": "Pega itens de trás (baú, fornalha, broca, esteira) e põe na frente."},
+	Building.ESTEIRA_RAPIDA: {"name": "Esteira rápida", "size": 1, "cost": {Item.BARRA_FERRO: 1, Item.BARRA_COBRE: 1}, "solid": false, "menu": true, "rotates": true, "tech": "automacao",
+		"desc": "Igual à esteira, com o dobro da velocidade."},
+	Building.GERADOR: {"name": "Gerador a carvão", "size": 2, "cost": {Item.BARRA_FERRO: 15, Item.BARRA_COBRE: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia",
+		"desc": "Queima carvão e dá energia num raio de 10 tiles: brocas e fornalhas trabalham 60% mais rápido."},
+	Building.TORRE: {"name": "Torre de defesa", "size": 2, "cost": {Item.BARRA_FERRO: 20, Item.BARRA_COBRE: 10, Item.CRISTAL_PULSANTE: 5}, "solid": true, "menu": true, "rotates": false, "tech": "defesa",
+		"desc": "Atira em monstros num raio de 9 tiles. Precisa de munição (por esteira ou do acampamento)."},
 }
 
 ## Ordem dos botões no menu de construção.
-const BUILD_MENU_ORDER := [Building.ESTEIRA, Building.BROCA, Building.BROCA_2, Building.BROCA_3]
+const BUILD_MENU_ORDER := [Building.ESTEIRA, Building.ESTEIRA_RAPIDA, Building.DIVISOR, Building.FILTRO, Building.TUNEL, Building.BRACO, Building.BAU,
+	Building.BROCA, Building.BROCA_2, Building.BROCA_3, Building.FORNALHA, Building.BANCADA, Building.GERADOR, Building.TORRE]
+
+## Fornalha: o que derrete em quê. "fuel": carvões por fornada; "ticks": tempo.
+const SMELT := {
+	Item.MINERIO_FERRO: {"out": Item.BARRA_FERRO, "ticks": 60},
+	Item.MINERIO_COBRE: {"out": Item.BARRA_COBRE, "ticks": 50},
+	Item.METAL_VIVO: {"out": Item.LIGA_VIVA, "ticks": 120},
+}
+
+## Pesquisa (tecla T): gasta do acampamento e libera construções e receitas.
+const TECHS := {
+	"fundicao": {"name": "Fundição", "cost": {Item.MINERIO_FERRO: 40, Item.CARVAO: 20}, "needs": [],
+		"desc": "Fornalha: minério vira barra."},
+	"logistica": {"name": "Logística", "cost": {Item.BARRA_FERRO: 30, Item.BARRA_COBRE: 30}, "needs": ["fundicao"],
+		"desc": "Divisor, filtro e esteira subterrânea."},
+	"automacao": {"name": "Automação", "cost": {Item.BARRA_FERRO: 60, Item.BARRA_COBRE: 40, Item.CRISTAL_PULSANTE: 10}, "needs": ["logistica"],
+		"desc": "Braço mecânico e esteira rápida."},
+	"energia": {"name": "Energia", "cost": {Item.BARRA_FERRO: 60, Item.CARVAO: 60, Item.CRISTAL_PULSANTE: 15}, "needs": ["fundicao"],
+		"desc": "Gerador a carvão: máquinas mais rápidas."},
+	"defesa": {"name": "Defesa", "cost": {Item.BARRA_FERRO: 50, Item.BARRA_COBRE: 30, Item.ESSENCIA: 10}, "needs": ["fundicao"],
+		"desc": "Torre de defesa e munição: proteja a base dos ataques."},
+	"aco": {"name": "Aço", "cost": {Item.BARRA_FERRO: 80, Item.CARVAO: 40, Item.ESSENCIA: 15}, "needs": ["fundicao"],
+		"desc": "Armas e armadura de aço na bancada."},
+	"vida": {"name": "Metal vivo", "cost": {Item.LIGA_VIVA: 10, Item.CRISTAL_PULSANTE: 30, Item.ESSENCIA: 40}, "needs": ["aco", "energia"],
+		"desc": "Armas e armadura vivas, as melhores."},
+}
+
+## Bancada: receitas. "tech": precisa da pesquisa. Custo sai da mochila e do acampamento.
+const RECIPES := [
+	{"out": Item.POCAO_VIDA, "n": 2, "cost": {Item.ESSENCIA: 2, Item.METAL_VIVO: 1}},
+	{"out": Item.POCAO_MANA, "n": 2, "cost": {Item.ESSENCIA: 2, Item.CRISTAL_PULSANTE: 1}},
+	{"out": Item.CAMA, "n": 1, "cost": {Item.OSSO: 4, Item.MINERIO_COBRE: 10}},
+	{"out": Item.MUNICAO, "n": 20, "cost": {Item.BARRA_FERRO: 1, Item.CARVAO: 1}, "tech": "defesa"},
+	{"out": Item.LANCA, "n": 1, "cost": {Item.MINERIO_FERRO: 20, Item.OSSO: 4}},
+	{"out": Item.ADAGAS, "n": 1, "cost": {Item.MINERIO_FERRO: 16, Item.MINERIO_COBRE: 8}},
+	{"out": Item.BESTA, "n": 1, "cost": {Item.BARRA_FERRO: 10, Item.OSSO: 6}, "tech": "fundicao"},
+	{"out": Item.ARMADURA_1, "n": 1, "cost": {Item.OSSO: 12, Item.MINERIO_COBRE: 20}},
+	{"out": Item.BOTAS_VENTO, "n": 1, "cost": {Item.ESSENCIA: 12, Item.OSSO: 6}},
+	{"out": Item.ANEL_VIDA, "n": 1, "cost": {Item.BARRA_COBRE: 10, Item.ESSENCIA: 15, Item.CRISTAL_PULSANTE: 5}, "tech": "fundicao"},
+	{"out": Item.AMULETO_MANA, "n": 1, "cost": {Item.BARRA_COBRE: 10, Item.ESSENCIA: 15, Item.CRISTAL_PULSANTE: 8}, "tech": "fundicao"},
+	{"out": Item.ESPADA_2, "n": 1, "cost": {Item.ESPADA: 1, Item.BARRA_FERRO: 20}, "tech": "aco"},
+	{"out": Item.ARCO_2, "n": 1, "cost": {Item.ARCO: 1, Item.BARRA_FERRO: 12, Item.OSSO: 6}, "tech": "aco"},
+	{"out": Item.CAJADO_2, "n": 1, "cost": {Item.CAJADO: 1, Item.BARRA_COBRE: 15, Item.CRISTAL_PULSANTE: 10}, "tech": "aco"},
+	{"out": Item.MACHADO_2, "n": 1, "cost": {Item.MACHADO: 1, Item.BARRA_FERRO: 25}, "tech": "aco"},
+	{"out": Item.ARMADURA_2, "n": 1, "cost": {Item.BARRA_FERRO: 30, Item.ESSENCIA: 10}, "tech": "aco"},
+	{"out": Item.ESPADA_3, "n": 1, "cost": {Item.ESPADA_2: 1, Item.LIGA_VIVA: 10, Item.COROA_REI: 1}, "tech": "vida"},
+	{"out": Item.ARCO_3, "n": 1, "cost": {Item.ARCO_2: 1, Item.LIGA_VIVA: 8, Item.CORACAO_ENT: 1}, "tech": "vida"},
+	{"out": Item.CAJADO_3, "n": 1, "cost": {Item.CAJADO_2: 1, Item.LIGA_VIVA: 8, Item.FILACTERIO: 1}, "tech": "vida"},
+	{"out": Item.MACHADO_3, "n": 1, "cost": {Item.MACHADO_2: 1, Item.LIGA_VIVA: 10, Item.CHIFRE_DEMONIO: 1}, "tech": "vida"},
+	{"out": Item.ARMADURA_3, "n": 1, "cost": {Item.ARMADURA_2: 1, Item.LIGA_VIVA: 15, Item.NUCLEO_GOLEM: 1, Item.PELE_YETI: 1}, "tech": "vida"},
+]
+
+
+## Pesquisa feita? (criativo: tudo liberado)
+func has_tech(tech: String) -> bool:
+	if tech == "" or Game.creative:
+		return true
+	return Game.world_state.get("research", {}).has(tech)
+
+
+## Construção liberada pela pesquisa?
+func building_unlocked(type: int) -> bool:
+	return has_tech(BUILDING_INFO[type].get("tech", ""))
 
 
 func building_name(id: int) -> String:
