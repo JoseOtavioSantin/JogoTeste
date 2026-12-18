@@ -65,7 +65,7 @@ func _build_main() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_main_box.add_child(title)
 	var sub := Label.new()
-	sub.text = "minere · construa · explore · enfrente as masmorras"
+	sub.text = "minere · construa · explore · enfrente as masmorras  —  atualizado!"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", UiStyle.TEXT)
 	_main_box.add_child(sub)
