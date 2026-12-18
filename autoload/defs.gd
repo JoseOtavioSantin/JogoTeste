@@ -15,13 +15,16 @@ const CHUNK_SIZE := 32 ## tiles por lado de um chunk
 # --- Biomas ---------------------------------------------------------------
 ## MASMORRA: o "andar de baixo", onde ficam os interiores das masmorras
 ## (longe do mapa normal; ver DungeonSites.PLANE_Y).
-enum Biome { PLANALTO, CAVERNAS, PANTANO, MASMORRA }
+enum Biome { PLANALTO, CAVERNAS, PANTANO, MASMORRA, DESERTO, FLORESTA, TUNDRA }
 
 const BIOME_NAMES := {
 	Biome.PLANALTO: "Planalto",
 	Biome.CAVERNAS: "Cavernas Escuras",
 	Biome.PANTANO: "Pântano",
 	Biome.MASMORRA: "Masmorra",
+	Biome.DESERTO: "Deserto",
+	Biome.FLORESTA: "Floresta Antiga",
+	Biome.TUNDRA: "Tundra"
 }
 
 # --- Terreno (chão / paredes) ---------------------------------------------
@@ -51,6 +54,13 @@ enum Ground {
 	LAVA,             # rio de lava (não dá para pisar, brilha)
 	ABISMO,           # fenda sem fundo (não dá para pisar)
 	PONTE,            # ponte de madeira por cima de água/lava/abismo
+	# --- Biomas distantes ---
+	AREIA,            # deserto
+	ARENITO,          # mesa de arenito (sólido, 1 nível)
+	FLORESTA_CHAO,    # chão musgoso da floresta antiga
+	NEVE,             # tundra
+	GELO,             # lago congelado (anda, não constrói)
+	ROCHA_GELADA,     # rochedo com neve (sólido, 1 nível)
 }
 
 ## "height": quantos níveis o bloco sobe (0 = chão plano).
@@ -88,6 +98,12 @@ const GROUND_INFO := {
 	Ground.LAVA: {"name": "Lava", "color": Color("e0601c"), "solid": true, "buildable": false, "height": 0, "liquid": true},
 	Ground.ABISMO: {"name": "Abismo", "color": Color("0c0f18"), "solid": true, "buildable": false, "height": 0, "liquid": true},
 	Ground.PONTE: {"name": "Ponte", "color": Color("8a6440"), "solid": false, "buildable": false, "height": 0},
+	Ground.AREIA: {"name": "Areia", "color": Color("c9a66b"), "solid": false, "buildable": true, "height": 0},
+	Ground.ARENITO: {"name": "Arenito", "color": Color("a8794a"), "solid": true, "buildable": false, "climbable": true, "height": 1},
+	Ground.FLORESTA_CHAO: {"name": "Chão da floresta", "color": Color("3d5228"), "solid": false, "buildable": true, "height": 0},
+	Ground.NEVE: {"name": "Neve", "color": Color("c9d6e2"), "solid": false, "buildable": true, "height": 0},
+	Ground.GELO: {"name": "Gelo", "color": Color("8fbcd8"), "solid": false, "buildable": false, "height": 0},
+	Ground.ROCHA_GELADA: {"name": "Rocha gelada", "color": Color("7d8898"), "solid": true, "buildable": false, "climbable": true, "height": 1, "snow": true},
 }
 
 # --- Itens (o que vai para inventários, esteiras e máquinas) ---------------
@@ -115,11 +131,11 @@ enum Ore { NONE, FERRO, COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO }
 ## "item": o que sai ao minerar. "hardness": segundos para tirar 1 item na mão.
 ## "amount": quantos itens cada tile de jazida tem antes de se esgotar.
 const ORE_INFO := {
-	Ore.FERRO: {"name": "Ferro", "color": Color("b8b2a8"), "biomes": [Biome.PLANALTO], "freq": 0.09, "threshold": 0.62, "item": Item.MINERIO_FERRO, "hardness": 0.7, "amount": 60},
-	Ore.COBRE: {"name": "Cobre", "color": Color("d0844a"), "biomes": [Biome.PLANALTO, Biome.PANTANO], "freq": 0.09, "threshold": 0.64, "item": Item.MINERIO_COBRE, "hardness": 0.6, "amount": 60},
-	Ore.CARVAO: {"name": "Carvão", "color": Color("2a2a2a"), "biomes": [Biome.PLANALTO, Biome.CAVERNAS], "freq": 0.1, "threshold": 0.65, "item": Item.CARVAO, "hardness": 0.5, "amount": 80},
-	Ore.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "biomes": [Biome.CAVERNAS], "freq": 0.12, "threshold": 0.6, "item": Item.CRISTAL_PULSANTE, "hardness": 1.2, "amount": 40},
-	Ore.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "biomes": [Biome.PANTANO], "freq": 0.1, "threshold": 0.63, "item": Item.METAL_VIVO, "hardness": 1.0, "amount": 40},
+	Ore.FERRO: {"name": "Ferro", "color": Color("b8b2a8"), "biomes": [Biome.PLANALTO, Biome.DESERTO, Biome.TUNDRA], "freq": 0.09, "threshold": 0.62, "item": Item.MINERIO_FERRO, "hardness": 0.7, "amount": 60},
+	Ore.COBRE: {"name": "Cobre", "color": Color("d0844a"), "biomes": [Biome.PLANALTO, Biome.PANTANO, Biome.DESERTO], "freq": 0.09, "threshold": 0.64, "item": Item.MINERIO_COBRE, "hardness": 0.6, "amount": 60},
+	Ore.CARVAO: {"name": "Carvão", "color": Color("2a2a2a"), "biomes": [Biome.PLANALTO, Biome.CAVERNAS, Biome.FLORESTA], "freq": 0.1, "threshold": 0.65, "item": Item.CARVAO, "hardness": 0.5, "amount": 80},
+	Ore.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "biomes": [Biome.CAVERNAS, Biome.TUNDRA], "freq": 0.12, "threshold": 0.6, "item": Item.CRISTAL_PULSANTE, "hardness": 1.2, "amount": 40},
+	Ore.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "biomes": [Biome.PANTANO, Biome.FLORESTA], "freq": 0.1, "threshold": 0.63, "item": Item.METAL_VIVO, "hardness": 1.0, "amount": 40},
 }
 
 ## Nome e cor (placeholder) de cada item.
@@ -254,6 +270,8 @@ enum Feature {
 	CR_BARRIL, CR_CAIXOTE, CR_VASO, CR_OSSOS,
 	CR_SARCOFAGO, CR_ESTATUA, CR_MESA, CR_ARMAS,
 	CR_TEIA, CR_ENTULHO, CR_GRADE, CR_CANDELABRO,
+	# biomas distantes e ruínas
+	CACTO, CRANIO, ARVORE_GRANDE, TOCO, PINHEIRO_NEVE, RUINA_PILAR, RUINA_MURO, RELICARIO, RELICARIO_ABERTO,
 }
 
 const FEATURE_INFO := {
@@ -291,6 +309,15 @@ const FEATURE_INFO := {
 	Feature.CR_ENTULHO: {"name": "Entulho", "solid": false, "sprite": ["cripta_objetos", 13, 0.34, 0.0]},
 	Feature.CR_GRADE: {"name": "Grade", "solid": false, "sprite": ["cripta_objetos", 14, 0.44, 0.0]},
 	Feature.CR_CANDELABRO: {"name": "Candelabro", "solid": true, "sprite": ["cripta_objetos", 15, 0.46, 0.0]},
+	Feature.CACTO: {"name": "Cacto", "solid": true},
+	Feature.CRANIO: {"name": "Ossada", "solid": false},
+	Feature.ARVORE_GRANDE: {"name": "Árvore anciã", "solid": true},
+	Feature.TOCO: {"name": "Toco", "solid": false},
+	Feature.PINHEIRO_NEVE: {"name": "Pinheiro nevado", "solid": true},
+	Feature.RUINA_PILAR: {"name": "Pilar antigo", "solid": true},
+	Feature.RUINA_MURO: {"name": "Muro em ruínas", "solid": true},
+	Feature.RELICARIO: {"name": "Relicário", "solid": true},
+	Feature.RELICARIO_ABERTO: {"name": "Relicário aberto", "solid": true},
 }
 
 
@@ -351,7 +378,9 @@ func item_equip_slot(id: int) -> String:
 enum Creature { NONE, LEBRE, JAVALI, ARANHA, BESOURO, SAPO,
 	# masmorras (só nascem no chão do tema; "shape" = desenho provisório)
 	ESQUELETO, ESQUELETO_ARQUEIRO, MORCEGO, GOLEM_PEDRA, SLIME_CRISTAL, PLANTA, ESPIRITO,
-	LOBO_GELO, ELEMENTAL_GELO, DIABRETE, CAO_INFERNAL, CAVALEIRO, ESPECTRO }
+	LOBO_GELO, ELEMENTAL_GELO, DIABRETE, CAO_INFERNAL, CAVALEIRO, ESPECTRO,
+	# biomas distantes
+	ESCORPIAO, URSO, CERVO, LOBO_NEVE }
 
 const CREATURE_INFO := {
 	Creature.LEBRE: {"name": "Lebre-folha", "biome": Biome.PLANALTO, "grounds": [Ground.PLANALTO_GRAMA, Ground.PLANALTO_ROCHA, Ground.PLANALTO_TERRA], "weight": 3.0, "pack": Vector2i(1, 3), "hostile": false, "hp": 10, "speed": 1.6, "run_speed": 4.2, "xp": 4, "flee": 4.5, "height": 14, "sprite": "lebre", "color": Color("a8875a"), "drops": {Item.OSSO: [0.3, 1, 1]}},
@@ -392,13 +421,23 @@ const CREATURE_INFO := {
 	Creature.ESPECTRO: {"name": "Espectro", "biome": Biome.MASMORRA, "grounds": [Ground.CASTELO_CHAO], "weight": 2.0, "pack": Vector2i(1, 2), "hostile": true, "hp": 50, "speed": 1.4, "run_speed": 2.8, "damage": 12, "attack_cd": 1.2, "xp": 30, "aggro": 10.0, "height": 26, "sprite": "espectro", "color": Color("9a7ad8"), "shape": "specter", "flying": true,
 		"ranged": {"range": 9.0, "cooldown": 2.0, "damage": 14, "speed": 7.5, "orb": true, "area": 1.0, "keep": 4.5, "color": Color("c08aff")},
 		"drops": {Item.ESSENCIA: [0.8, 2, 3]}},
+	# --- Biomas distantes ---
+	Creature.ESCORPIAO: {"name": "Escorpião gigante", "biome": Biome.DESERTO, "grounds": [Ground.AREIA], "weight": 2.0, "pack": Vector2i(1, 3), "hostile": true, "hp": 40, "speed": 1.4, "run_speed": 3.4, "damage": 9, "attack_cd": 1.0, "xp": 16, "aggro": 6.0, "height": 14, "sprite": "escorpiao", "color": Color("b8863a"), "shape": "scorpion",
+		"drops": {Item.OSSO: [0.4, 1, 2], Item.ESSENCIA: [0.3, 1, 1]}},
+	Creature.URSO: {"name": "Urso pardo", "biome": Biome.FLORESTA, "grounds": [Ground.FLORESTA_CHAO], "weight": 1.2, "pack": Vector2i(1, 1), "hostile": true, "hp": 80, "speed": 1.1, "run_speed": 3.6, "damage": 15, "attack_cd": 1.4, "xp": 26, "aggro": 5.0, "height": 24, "sprite": "urso", "color": Color("6a4a32"), "shape": "wolf",
+		"drops": {Item.OSSO: [0.8, 2, 4], Item.METAL_VIVO: [0.15, 1, 1]}},
+	Creature.CERVO: {"name": "Cervo", "biome": Biome.FLORESTA, "grounds": [Ground.FLORESTA_CHAO], "weight": 2.0, "pack": Vector2i(2, 4), "hostile": false, "flee": 6.0, "hp": 22, "speed": 1.2, "run_speed": 4.6, "xp": 6, "height": 20, "sprite": "cervo", "color": Color("a8784a"), "shape": "wolf", "antlers": true,
+		"drops": {Item.OSSO: [0.6, 1, 2]}},
+	Creature.LOBO_NEVE: {"name": "Lobo das neves", "biome": Biome.TUNDRA, "grounds": [Ground.NEVE], "weight": 2.5, "pack": Vector2i(2, 4), "hostile": true, "hp": 36, "speed": 1.5, "run_speed": 4.2, "damage": 9, "attack_cd": 1.0, "xp": 15, "aggro": 8.0, "height": 18, "sprite": "lobo_neve", "color": Color("e0e8f0"), "shape": "wolf",
+		"drops": {Item.OSSO: [0.5, 1, 2], Item.CRISTAL_PULSANTE: [0.15, 1, 1]}},
 }
+
 
 
 
 ## (Novos tipos sempre no FIM: o número de cada tipo vai em comandos de rede.)
 enum Building { NONE, NUCLEO, BROCA, ESTEIRA, BROCA_2, BROCA_3,
-	FORNALHA, BANCADA, DIVISOR, TUNEL, BAU, FILTRO, BRACO, ESTEIRA_RAPIDA, GERADOR, TORRE }
+	FORNALHA, BANCADA, DIVISOR, TUNEL, BAU, FILTRO, BRACO, ESTEIRA_RAPIDA, GERADOR, TORRE, TELEPORTE }
 
 ## Direções na GRADE (rot 0..3). Na tela isométrica:
 ##   0 = +x (desce para a direita), 1 = +y (desce para a esquerda),
@@ -442,11 +481,13 @@ const BUILDING_INFO := {
 		"desc": "Queima carvão e dá energia num raio de 10 tiles: brocas e fornalhas trabalham 60% mais rápido."},
 	Building.TORRE: {"name": "Torre de defesa", "size": 2, "cost": {Item.BARRA_FERRO: 20, Item.BARRA_COBRE: 10, Item.CRISTAL_PULSANTE: 5}, "solid": true, "menu": true, "rotates": false, "tech": "defesa",
 		"desc": "Atira em monstros num raio de 9 tiles. Precisa de munição (por esteira ou do acampamento)."},
+	Building.TELEPORTE: {"name": "Pedra de teleporte", "size": 2, "cost": {Item.BARRA_FERRO: 10, Item.CRISTAL_PULSANTE: 15, Item.ESSENCIA: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia",
+		"desc": "E perto: viaja na hora para qualquer outra pedra de teleporte. Ponha uma em casa e outra longe."},
 }
 
 ## Ordem dos botões no menu de construção.
 const BUILD_MENU_ORDER := [Building.ESTEIRA, Building.ESTEIRA_RAPIDA, Building.DIVISOR, Building.FILTRO, Building.TUNEL, Building.BRACO, Building.BAU,
-	Building.BROCA, Building.BROCA_2, Building.BROCA_3, Building.FORNALHA, Building.BANCADA, Building.GERADOR, Building.TORRE]
+	Building.BROCA, Building.BROCA_2, Building.BROCA_3, Building.FORNALHA, Building.BANCADA, Building.GERADOR, Building.TORRE, Building.TELEPORTE]
 
 ## Fornalha: o que derrete em quê. "fuel": carvões por fornada; "ticks": tempo.
 const SMELT := {
@@ -588,3 +629,37 @@ func weapon_stats(item: int) -> Dictionary:
 			if out[part].has("damage"):
 				out[part]["damage"] = int(round(out[part]["damage"] * power))
 	return out
+
+
+## Mascate (perto do acampamento): trocas do dia, sorteadas pelo número do dia.
+const TRADE_POOL := [
+	{"out": Item.CRISTAL_PULSANTE, "n": 5, "cost": {Item.MINERIO_FERRO: 40}},
+	{"out": Item.METAL_VIVO, "n": 5, "cost": {Item.MINERIO_COBRE: 40}},
+	{"out": Item.CARVAO, "n": 30, "cost": {Item.MINERIO_FERRO: 20}},
+	{"out": Item.BARRA_FERRO, "n": 10, "cost": {Item.MINERIO_COBRE: 25, Item.CARVAO: 10}},
+	{"out": Item.POCAO_VIDA, "n": 3, "cost": {Item.OSSO: 6, Item.MINERIO_COBRE: 15}},
+	{"out": Item.POCAO_MANA, "n": 3, "cost": {Item.OSSO: 6, Item.MINERIO_FERRO: 15}},
+	{"out": Item.ESSENCIA, "n": 10, "cost": {Item.CRISTAL_PULSANTE: 6}},
+	{"out": Item.LIGA_VIVA, "n": 2, "cost": {Item.ESSENCIA: 20, Item.METAL_VIVO: 10}},
+	{"out": Item.MUNICAO, "n": 40, "cost": {Item.MINERIO_FERRO: 15, Item.CARVAO: 5}},
+	{"out": Item.BOTAS_VENTO, "n": 1, "cost": {Item.ESSENCIA: 25, Item.OSSO: 10}},
+	{"out": Item.ANEL_VIDA, "n": 1, "cost": {Item.ESSENCIA: 30, Item.BARRA_COBRE: 10}},
+	{"out": Item.CAMA, "n": 1, "cost": {Item.OSSO: 3}},
+	{"out": Item.BESTA, "n": 1, "cost": {Item.BARRA_FERRO: 12, Item.ESSENCIA: 8}},
+	{"out": Item.ESSENCIA, "n": 15, "cost": {Item.COROA_REI: 1}},
+	{"out": Item.LIGA_VIVA, "n": 6, "cost": {Item.NUCLEO_GOLEM: 1}},
+]
+const TRADES_PER_DAY := 6
+
+
+## Trocas de hoje (índices em TRADE_POOL).
+func trades_today() -> Array:
+	var idx: Array = range(TRADE_POOL.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([Game.world_seed, Game.day_number(), "mascate"])
+	for i in range(idx.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = idx[i]
+		idx[i] = idx[j]
+		idx[j] = tmp
+	return idx.slice(0, TRADES_PER_DAY)

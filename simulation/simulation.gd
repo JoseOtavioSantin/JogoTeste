@@ -177,7 +177,7 @@ static func new_building(type: int) -> Building:
 			b = Conveyor.new()
 			b.type = type
 			b.speed = Conveyor.SPEED * 2.0
-		Defs.Building.BANCADA:
+		Defs.Building.BANCADA, Defs.Building.TELEPORTE:
 			b = Building.new()
 			b.type = type
 			b.size = 2

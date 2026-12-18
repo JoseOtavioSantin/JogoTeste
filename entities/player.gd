@@ -181,7 +181,8 @@ func _local_mining(delta: float) -> void:
 	if mining_progress >= 1.0:
 		mining_progress = 0.0
 		# Não mexemos no inventário aqui: pedimos ao "host" (Game) para minerar.
-		Game.submit_command(Commands.mine(mining_tile))
+		if Game.submit_command(Commands.mine(mining_tile)):
+			Sfx.play_at("mine", position, -4.0, randf_range(0.9, 1.1))
 
 
 func _can_mine(tile: Vector2i) -> bool:

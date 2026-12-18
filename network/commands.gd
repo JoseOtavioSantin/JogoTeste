@@ -89,3 +89,19 @@ static func set_filter(tile: Vector2i, item: int) -> Dictionary:
 
 static func research(tech: String) -> Dictionary:
 	return {"t": RESEARCH, "tech": tech}
+
+const OPEN_RELIC := "open_relic" ## abrir o relicário de uma ruína
+const TRADE := "trade" ## trocar com o mascate
+const TELEPORT := "teleport" ## viajar entre pedras de teleporte
+
+
+static func open_relic(tile: Vector2i) -> Dictionary:
+	return {"t": OPEN_RELIC, "tile": tile}
+
+
+static func trade(index: int) -> Dictionary:
+	return {"t": TRADE, "index": index}
+
+
+static func teleport(from_tile: Vector2i, to_tile: Vector2i) -> Dictionary:
+	return {"t": TELEPORT, "from": from_tile, "to": to_tile}

@@ -577,6 +577,8 @@ func _draw_monster(h: float, tint: Color) -> void:
 			draw_circle(c + Vector2(side * 1.5 - 2, -1), 1.3, ec)
 			draw_circle(c + Vector2(side * 1.5 + 2, -1), 1.3, ec)
 		"wolf":
+			var ws: float = info["height"] / 20.0
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(ws, ws))
 			var c := Vector2(0, -9)
 			for k in 4:
 				var lx := -6.0 + k * 4.0
@@ -593,6 +595,28 @@ func _draw_monster(h: float, tint: Color) -> void:
 				for k in 3:
 					var fp := c + Vector2(-4 + k * 4, -5)
 					draw_colored_polygon(PackedVector2Array([fp + Vector2(-1.5, 0), fp + Vector2(0, -4 - sin(t * 2 + k) * 1.5), fp + Vector2(1.5, 0)]), Color("ff8a2a"))
+			if info.get("antlers", false):
+				for s in [-1.0, 1.0]:
+					var base := head + Vector2(s * 1.5, -2.5)
+					draw_line(base, base + Vector2(s * 2.5, -5), Color("d8c8a0"), 1.0)
+					draw_line(base + Vector2(s * 1.2, -2.5), base + Vector2(s * 4, -3.5), Color("d8c8a0"), 1.0)
+			draw_set_transform(Vector2.ZERO)
+		"scorpion":
+			var c := Vector2(0, -5)
+			for k in 3:
+				for s in [-1.0, 1.0]:
+					var lx := -3.0 + k * 3.0
+					draw_line(c + Vector2(lx, 0), Vector2(lx + s * 1.5 + sin(t + k) * 1.0, s * 3.0 + 1.0), dark, 1.2)
+			_ellipse(c, 7.0, 3.5, dark)
+			_ellipse(c + Vector2(0, -0.5), 6.0, 2.8, col)
+			for s in [-1.0, 1.0]: # pinças
+				var cl := c + Vector2(side * 8, s * 2.5)
+				draw_line(c + Vector2(side * 5, s), cl, dark, 1.6)
+				draw_circle(cl + Vector2(side * 1.5, 0), 1.8 + _lunge, col.lightened(0.1))
+			var tail := [c + Vector2(-side * 5, -1), c + Vector2(-side * 8, -5), c + Vector2(-side * 7, -10), c + Vector2(-side * 3, -12 - _lunge * 2.0)]
+			for i in 3:
+				draw_line(tail[i], tail[i + 1], col, 2.2 - i * 0.4)
+			draw_circle(tail[3], 1.6, Color("3a2010"))
 		"imp":
 			var c := Vector2(0, -10 + sin(t) * 1.0)
 			for s in [-1.0, 1.0]:

@@ -86,6 +86,9 @@ func _ready() -> void:
 	add_child(dungeon_view)
 	Drops.root = chunks.y_root
 	Game.world_root = chunks.y_root
+	var trader := Trader.new()
+	trader.name = "Mascate"
+	chunks.y_root.add_child(trader)
 
 	var cursor := TileCursor.new()
 	cursor.name = "TileCursor"

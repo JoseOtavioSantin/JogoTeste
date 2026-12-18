@@ -416,5 +416,17 @@ static func draw_machine(ci: CanvasItem, type: int, c: Vector2, rot: int, t: flo
 					ci.draw_string(ThemeDB.fallback_font, head + Vector2(-3, -12), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff6a4a"))
 				var k := float(b.ammo) / Turret.AMMO_MAX
 				ci.draw_rect(Rect2(tc + Vector2(-10, 6), Vector2(20 * k, 2)), Color("e8c060") * mod)
+		Defs.Building.TELEPORTE:
+			var tc := draw_box(ci, c, 2, 6.0, Color("5a5068"), Color("3a3448"), mod)
+			for k in 4:
+				var a := k * TAU / 4.0 + PI / 4.0
+				var p := tc + Vector2(cos(a) * 11.0, sin(a) * 5.5)
+				ci.draw_rect(Rect2(p + Vector2(-2, -14), Vector2(4, 14)), Color("6a6078") * mod)
+				ci.draw_circle(p + Vector2(0, -15), 1.6, Color("c98cff") * mod)
+			var pulse := 0.5 + 0.5 * sin(t * 3.0)
+			ellipse(ci, tc, 9.0, Color(0.75, 0.5, 1.0, 0.35 + pulse * 0.3) * mod)
+			for k in 3:
+				var y := -fmod(t * 14.0 + k * 9.0, 26.0)
+				ci.draw_circle(tc + Vector2(sin(t * 2.0 + k * 2.0) * 4.0, y), 1.2, Color(0.85, 0.7, 1.0, 1.0 + y / 26.0) * mod)
 		_:
 			draw_box(ci, c, Defs.BUILDING_INFO.get(type, {}).get("size", 1), 8.0, Color("777777"), Color("555555"), mod)

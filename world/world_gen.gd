@@ -16,6 +16,7 @@ extends RefCounted
 
 const SPAWN_SAFE_RADIUS := 12.0 ## raio (tiles) sem paredes/água no ponto de pouso
 const SPAWN_CLEAR_RADIUS := 7.0 ## raio sem árvores/rochas grandes
+const TRADER_SPOT := Vector2(8.0, -4.0) ## onde fica o mascate (sem árvores em volta)
 const SPAWN_BIOME_RADIUS := 48.0 ## até aqui é sempre Planalto
 const SPAWN_BLEND := 64.0 ## distância de transição para os outros biomas
 const MOUNTAIN_FREE_RADIUS := 30.0 ## sem montanhas grandes perto do pouso
@@ -37,6 +38,11 @@ var _tunnel_noise := FastNoiseLite.new()
 var _chamber_noise := FastNoiseLite.new()
 var _elev_noise := FastNoiseLite.new()
 var _forest_noise := FastNoiseLite.new()
+var _climate_noise := FastNoiseLite.new() ## quente (deserto) x frio (tundra)
+const CLIMATE_RADIUS := 140.0 ## biomas distantes só depois daqui
+const CLIMATE_BLEND := 120.0
+const RUIN_CELL := 80 ## uma ruína possível por quadrado destes
+const RUIN_MIN_DIST := 70.0
 var _ore_noise: Dictionary[int, FastNoiseLite] = {}
 
 
@@ -49,6 +55,7 @@ func _init(seed_value: int) -> void:
 	_setup(_chamber_noise, 5, 0.03, 2)
 	_setup(_elev_noise, 6, 0.012, 4)
 	_setup(_forest_noise, 7, 0.02, 3)
+	_setup(_climate_noise, 8, 0.0035, 2)
 	var k := 10
 	for ore_id in Defs.ORE_ORDER:
 		var n := FastNoiseLite.new()
@@ -91,7 +98,22 @@ func biome_at(x: int, y: int) -> int:
 		return Defs.Biome.CAVERNAS
 	if v > 0.12:
 		return Defs.Biome.PANTANO
+	# Longe do pouso o planalto vira deserto (quente), tundra (frio) ou
+	# floresta antiga (clima ameno e mata densa).
+	var c := climate_at(x, y)
+	if c > 0.2:
+		return Defs.Biome.DESERTO
+	if c < -0.2:
+		return Defs.Biome.TUNDRA
+	if absf(c) < 0.16 and c != 0.0 and _forest_noise.get_noise_2d(x, y) > 0.1:
+		return Defs.Biome.FLORESTA
 	return Defs.Biome.PLANALTO
+
+
+## Clima (-1 frio .. 1 quente); 0 perto do pouso.
+func climate_at(x: int, y: int) -> float:
+	var w := clampf((Vector2(x, y).length() - CLIMATE_RADIUS) / CLIMATE_BLEND, 0.0, 1.0)
+	return _climate_noise.get_noise_2d(x, y) * 1.6 * w
 
 
 ## Elevação do Planalto (0 perto do pouso, para nunca nascer dentro de uma montanha).
@@ -108,6 +130,14 @@ func _is_tunnel(x: int, y: int, width: float) -> bool:
 
 ## Terreno (chão/parede) de um tile, dado o bioma.
 func ground_at(x: int, y: int, b: int) -> int:
+	# Chão limpo nas ruínas (nada de parede no meio do círculo).
+	if b != Defs.Biome.CAVERNAS and ruin_near(x, y) != Vector2i.MAX:
+		match b:
+			Defs.Biome.DESERTO: return Defs.Ground.AREIA
+			Defs.Biome.TUNDRA: return Defs.Ground.NEVE
+			Defs.Biome.FLORESTA: return Defs.Ground.FLORESTA_CHAO
+			Defs.Biome.PANTANO: return Defs.Ground.PANTANO_LAMA
+			_: return Defs.Ground.PLANALTO_TERRA
 	match b:
 		Defs.Biome.CAVERNAS:
 			# Túneis + salões abertos; o resto é parede.
@@ -121,6 +151,18 @@ func ground_at(x: int, y: int, b: int) -> int:
 			if _detail_noise.get_noise_2d(x, y) < -0.3:
 				return Defs.Ground.PANTANO_AGUA
 			return Defs.Ground.PANTANO_LAMA
+		Defs.Biome.DESERTO:
+			if _rock_noise.get_noise_2d(x, y) > 0.42:
+				return Defs.Ground.ARENITO # mesas de arenito
+			return Defs.Ground.AREIA
+		Defs.Biome.TUNDRA:
+			if _rock_noise.get_noise_2d(x, y) > 0.5:
+				return Defs.Ground.ROCHA_GELADA
+			if _detail_noise.get_noise_2d(x, y) < -0.38:
+				return Defs.Ground.GELO # lago congelado
+			return Defs.Ground.NEVE
+		Defs.Biome.FLORESTA:
+			return Defs.Ground.FLORESTA_CHAO
 		_:
 			# Montanhas em degraus: rochedo (borda) -> montanha -> pico nevado.
 			var e := elevation_at(x, y)
@@ -151,6 +193,8 @@ func ground_at(x: int, y: int, b: int) -> int:
 func ore_at(x: int, y: int, b: int, g: int) -> int:
 	if Defs.is_solid(g) or g == Defs.Ground.PANTANO_AGUA:
 		return Defs.Ore.NONE
+	if ruin_near(x, y) != Vector2i.MAX:
+		return Defs.Ore.NONE
 	# Jazidas fixas do pouso.
 	for dep in SPAWN_DEPOSITS:
 		if Vector2(Vector2i(x, y) - dep[0]).length() <= dep[1]:
@@ -176,9 +220,49 @@ func feature_at(x: int, y: int, b: int, g: int, o: int) -> int:
 	var r := _rand(x, y, 1)
 	var dist := Vector2(x, y).length()
 	var clear := dist < SPAWN_CLEAR_RADIUS # pouso livre de obstáculos
+	if Vector2(x, y).distance_to(TRADER_SPOT) < 3.0:
+		return Defs.Feature.NONE
 
 	if g == Defs.Ground.PANTANO_AGUA:
 		return Defs.Feature.JUNCO if r < 0.1 else Defs.Feature.NONE
+
+	# Ruínas (antes de tudo: o desenho delas não pode ter buraco).
+	if ruin_near(x, y) != Vector2i.MAX:
+		var ruin := ruin_feature(x, y)
+		if ruin != Defs.Feature.NONE:
+			return ruin
+		return Defs.Feature.PEDRINHAS if r < 0.06 else Defs.Feature.NONE
+	if g == Defs.Ground.GELO:
+		return Defs.Feature.NONE
+
+	if b == Defs.Biome.DESERTO:
+		if r < 0.03 and not clear:
+			return Defs.Feature.CACTO
+		if r < 0.04:
+			return Defs.Feature.CRANIO
+		if r < 0.08:
+			return Defs.Feature.PEDRINHAS
+		return Defs.Feature.NONE
+	if b == Defs.Biome.TUNDRA:
+		if r < 0.09 and not clear:
+			return Defs.Feature.PINHEIRO_NEVE
+		if r < 0.105:
+			return Defs.Feature.PEDRA
+		if r < 0.13:
+			return Defs.Feature.PEDRINHAS
+		return Defs.Feature.NONE
+	if b == Defs.Biome.FLORESTA:
+		if r < 0.16:
+			return Defs.Feature.ARVORE_GRANDE
+		if r < 0.3:
+			return Defs.Feature.ARVORE
+		if r < 0.33:
+			return Defs.Feature.TOCO
+		if r < 0.42:
+			return Defs.Feature.ARBUSTO
+		if r < 0.45:
+			return Defs.Feature.COGUMELO
+		return Defs.Feature.NONE
 
 	if g == Defs.Ground.CAVERNA_CHAO:
 		if r < 0.035 and not clear:
@@ -244,3 +328,50 @@ func generate_chunk(chunk_coord: Vector2i) -> Chunk:
 			c.ore[i] = o
 			c.feature[i] = feature_at(x, y, b, g, o)
 	return c
+
+
+# =============================================================================
+#  Ruínas: um círculo de pilares e muros com um relicário no meio.
+#  Uma por quadrado de RUIN_CELL (se a sorte deixar), longe do pouso.
+# =============================================================================
+
+## Centro da ruína do quadrado (cx, cy), ou Vector2i.MAX se não tem.
+func ruin_center(cx: int, cy: int) -> Vector2i:
+	var h := hash(Vector3i(cx, cy, world_seed ^ 0x5151))
+	if (h & 0xff) > 90: # ~35% dos quadrados
+		return Vector2i.MAX
+	var c := Vector2i(cx * RUIN_CELL + 12 + ((h >> 8) % (RUIN_CELL - 24)), cy * RUIN_CELL + 12 + ((h >> 16) % (RUIN_CELL - 24)))
+	if Vector2(c).length() < RUIN_MIN_DIST:
+		return Vector2i.MAX
+	var b := biome_at(c.x, c.y)
+	if b == Defs.Biome.CAVERNAS or b == Defs.Biome.MASMORRA:
+		return Vector2i.MAX
+	return c
+
+
+## Ruína que toca o tile (centro), ou MAX.
+func ruin_near(x: int, y: int) -> Vector2i:
+	var c := ruin_center(floori(float(x) / RUIN_CELL), floori(float(y) / RUIN_CELL))
+	if c != Vector2i.MAX and absi(x - c.x) <= 6 and absi(y - c.y) <= 6:
+		return c
+	return Vector2i.MAX
+
+
+## Peça da ruína neste tile (pilar, muro, relicário) ou NONE.
+func ruin_feature(x: int, y: int) -> int:
+	var c := ruin_near(x, y)
+	if c == Vector2i.MAX:
+		return Defs.Feature.NONE
+	var d := Vector2i(x, y) - c
+	if d == Vector2i.ZERO:
+		return Defs.Feature.RELICARIO
+	var r := Vector2(d).length()
+	if r > 4.3 and r < 5.3:
+		var a := Vector2(d).angle()
+		var k := int(floor((a + PI) / (TAU / 16.0)))
+		if k % 4 == 0:
+			return Defs.Feature.RUINA_PILAR
+		# muros quebrados (com falhas para entrar)
+		if _rand(x, y, 77) < 0.55 and k % 4 != 2:
+			return Defs.Feature.RUINA_MURO
+	return Defs.Feature.NONE

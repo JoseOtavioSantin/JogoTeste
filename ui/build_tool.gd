@@ -71,6 +71,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					var b := Game.sim.building_at(_hover_tile())
 					if b and Defs.BUILDING_INFO[b.type]["rotates"]:
 						Game.submit_command(Commands.rotate(b.origin, (b.rot + 1) % 4))
+						Sfx.play("ui", -8.0)
 				get_viewport().set_input_as_handled()
 			KEY_ESCAPE:
 				if selected != Defs.Building.NONE:
@@ -115,7 +116,8 @@ func _process(delta: float) -> void:
 	if _removing:
 		var b := Game.sim.building_at(_hover_tile())
 		if b and not (b is Core):
-			Game.submit_command(Commands.remove(b.origin))
+			if Game.submit_command(Commands.remove(b.origin)):
+				Sfx.play("remove", -4.0)
 	queue_redraw()
 
 
@@ -136,7 +138,8 @@ func _try_place(origin: Vector2i) -> void:
 	if why != "":
 		_show_msg(why, origin)
 		return
-	Game.submit_command(Commands.build(selected, origin, rot))
+	if Game.submit_command(Commands.build(selected, origin, rot)):
+		Sfx.play("build", -6.0, randf_range(0.95, 1.05))
 
 
 ## Mesmo teste do host, feito antes para mostrar o motivo na tela.

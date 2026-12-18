@@ -19,7 +19,7 @@ extends RefCounted
 ## user://tile_cache. Mude ART_VERSION sempre que alterar algum desenho.
 
 const K := 3
-const ART_VERSION := 17
+const ART_VERSION := 19
 
 const SRC_FLAT := 0
 const SRC_TALL := 1
@@ -462,6 +462,21 @@ static func _paint_ground(cv: Cv, id: int, v: int) -> void:
 			_grass(cv, Color("4f5f30"), rng, 4, false)
 		Defs.Ground.PANTANO_AGUA:
 			_ripples(cv, base, rng)
+		Defs.Ground.AREIA:
+			_dunes(cv, base, rng)
+			_specks(cv, base, rng, 10)
+		Defs.Ground.FLORESTA_CHAO:
+			_grass(cv, base.lightened(0.05), rng, 10, false)
+			_leaves(cv, rng)
+		Defs.Ground.NEVE:
+			_specks(cv, base.lightened(0.1), rng, 8)
+			for i in rng.randi_range(2, 5):
+				_disc(cv, _spot(rng, 0.85), 0.25, Color.WHITE)
+		Defs.Ground.GELO:
+			_cracks(cv, Color("d8eef8"), rng, 3)
+			for i in 2:
+				var p := _spot(rng, 0.6)
+				_stroke(cv, p, p + Vector2(3, -1.5), 0.35, Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.2))
 
 
 ## Tufos de grama: lâminas finas, escuras na base e claras na ponta.
@@ -655,6 +670,15 @@ static func _paint_tall(img: Image, cell: Vector2i) -> void:
 				Defs.Feature.CRISTAL_GRANDE: _crystal_cluster(cv, rng, v, _hex_pal(["3a1260", "6a2a9e", "9b4fd6", "c98cff", "f3e2ff"]), Color(0.75, 0.4, 1.0, 0.4))
 				Defs.Feature.CRISTAL_GELO: _crystal_cluster(cv, rng, v, _hex_pal(["1d4a6e", "3a7fb0", "6cb8e0", "aee2f6", "f2fcff"]), Color(0.5, 0.85, 1.0, 0.35))
 				Defs.Feature.VASO: _vase(cv, rng, v)
+				Defs.Feature.CACTO: _cactus(cv, rng, v)
+				Defs.Feature.CRANIO: _skull(cv, rng)
+				Defs.Feature.ARVORE_GRANDE: _big_tree(cv, rng, v)
+				Defs.Feature.TOCO: _stump(cv, rng)
+				Defs.Feature.PINHEIRO_NEVE: _snow_pine(cv, rng, v)
+				Defs.Feature.RUINA_PILAR: _ruin_pillar(cv, rng, v)
+				Defs.Feature.RUINA_MURO: _ruin_wall(cv, rng, v)
+				Defs.Feature.RELICARIO: _reliquary(cv, rng, false)
+				Defs.Feature.RELICARIO_ABERTO: _reliquary(cv, rng, true)
 
 
 ## Bloco isométrico (rochedo, montanha, parede de caverna): face de cima e
@@ -1397,3 +1421,162 @@ static func _paint_sprite(cv: Cv, spec: Array, v: int) -> void:
 		src.size.y -= src.position.y
 		y = cv.oy
 	cv.img.blend_rect(fr, src, Vector2i(x, y))
+
+
+# =============================================================================
+#  Biomas distantes e ruínas
+# =============================================================================
+
+## Ondinhas de areia (faixas claras e escuras).
+static func _dunes(cv: Cv, base: Color, rng: RandomNumberGenerator) -> void:
+	var ph := rng.randf() * TAU
+	cv.fill(-16, -8, 16, 8, func(x: float, y: float) -> Color:
+		if absf(x) / 16.0 + absf(y) / 8.0 > 0.95:
+			return NONE
+		var w := sin(x * 0.45 + y * 1.3 + ph)
+		if w > 0.86:
+			return Color(base.lightened(0.14), 0.7)
+		if w < -0.9:
+			return Color(base.darkened(0.12), 0.6)
+		return NONE)
+
+
+## Folhas caídas no chão da floresta.
+static func _leaves(cv: Cv, rng: RandomNumberGenerator) -> void:
+	var cols := [Color("8a6a2a"), Color("a0702a"), Color("6a7a2a"), Color("7a4a22")]
+	for i in rng.randi_range(4, 8):
+		var p := _spot(rng, 0.85)
+		_disc(cv, p, rng.randf_range(0.5, 0.8), cols[rng.randi() % cols.size()])
+
+
+static func _cactus(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	var pal := _hex_pal(["1e4a2a", "2d6a36", "3f8a44", "5aa85a", "8acb78"])
+	var h := 15.0 + v * 3.0
+	_stroke(cv, Vector2(0, 0), Vector2(0, -h), 2.6, pal[2], pal[3])
+	var arm_y := -h * rng.randf_range(0.45, 0.6)
+	_stroke(cv, Vector2(0, arm_y), Vector2(-4.5, arm_y), 1.5, pal[1], pal[2])
+	_stroke(cv, Vector2(-4.5, arm_y), Vector2(-4.5, arm_y - 5.5), 1.5, pal[2], pal[3])
+	if v != 1:
+		var y2 := arm_y + 3.0
+		_stroke(cv, Vector2(0, y2), Vector2(4.0, y2), 1.4, pal[1], pal[2])
+		_stroke(cv, Vector2(4.0, y2), Vector2(4.0, y2 - 4.5), 1.4, pal[2], pal[3])
+	for i in 6: # espinhos
+		var p := Vector2(rng.randf_range(-2, 2), -rng.randf_range(2, h))
+		_disc(cv, p, 0.22, Color("f0e8c0"))
+	if v == 2:
+		_disc(cv, Vector2(0, -h - 1.2), 1.1, Color("e85a8a")) # flor
+	cv.outline(Color("10261a"))
+	_shadow(cv, Vector2(1.5, 0.5), 6.0, 2.4)
+
+
+static func _skull(cv: Cv, rng: RandomNumberGenerator) -> void:
+	var bone := Color("e8dcc0")
+	_disc(cv, Vector2(0, -2.5), 2.6, bone)
+	_disc(cv, Vector2(-0.9, -2.7), 0.6, Color("3a3028"))
+	_disc(cv, Vector2(0.9, -2.7), 0.6, Color("3a3028"))
+	for i in 3:
+		var a := Vector2(rng.randf_range(-6, 6), rng.randf_range(-1, 2))
+		_stroke(cv, a, a + Vector2(rng.randf_range(-3, 3), rng.randf_range(-1, 1)), 0.5, bone, bone.darkened(0.2))
+	cv.outline(Color("4a3e30"))
+
+
+static func _big_tree(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	var bark := _hex_pal(["1e140e", "35221a", "4e3424", "6a4a32", "86603f"])
+	var leaves := _hex_pal(["0f2a18", "18402a", "245a34", "347a40", "5a9e52"])
+	if v == 1:
+		leaves = _hex_pal(["1a2e14", "2a4a1e", "3e6a28", "588a34", "86b04a"])
+	var trunk_h := 22.0 + v * 2.0
+	_trunk(cv, trunk_h, 3.6, 2.4, bark, rng)
+	_crown(cv, rng, Vector2(rng.randf_range(-1.5, 1.5), -trunk_h - 11.0), Vector2(15.0, 12.0), leaves, 22, 5.0, 7.5)
+	cv.outline(Color("0a160e"))
+	_shadow(cv, Vector2(2.0, 0.6), 15.0, 5.6)
+
+
+static func _stump(cv: Cv, rng: RandomNumberGenerator) -> void:
+	var bark := _hex_pal(["2a1a12", "45291b", "603c27", "7d5236", "9a6b48"])
+	_trunk(cv, 4.0, 3.0, 2.8, bark, rng)
+	_blob(cv, Vector2(0, -4.0), 2.8, 1.3, _hex_pal(["7a5a3a", "9a7a52", "b89a6a", "d0b482", "e8d0a0"]))
+	cv.outline(Color("1e140e"))
+
+
+static func _snow_pine(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	_pine(cv, rng, v)
+	# neve nos andares
+	for k in 5:
+		var yb := -5.0 - k * 7.6 - float(v) * 1.5 * k / 5.0
+		var th := 13.5 - k * 0.9
+		var hw := 12.0 - k * 2.0
+		for i in 5:
+			var x := rng.randf_range(-hw * 0.6, hw * 0.6)
+			_disc(cv, Vector2(x, yb - th * 0.35 + absf(x) * 0.3), rng.randf_range(0.8, 1.4), Color("eef4fa"))
+
+
+static func _ruin_stone() -> PackedColorArray:
+	return _hex_pal(["4a463e", "6a655a", "8a8476", "aaa392", "cfc8b4"])
+
+
+static func _ruin_pillar(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	var pal := _ruin_stone()
+	var h := 18.0 + v * 4.0
+	cv.fill(-4.5, -h - 1.0, 4.5, 1.0, func(x: float, y: float) -> Color:
+		if absf(x) > 3.5 or y < -h:
+			return NONE
+		var t := 0.55 - x * 0.08 + (0.15 if fmod(absf(x) + 0.5, 1.75) < 0.4 else 0.0)
+		return TileArt._ramp(pal, t))
+	_blob(cv, Vector2(0, -h), 4.6, 2.0, pal) # capitel
+	_blob(cv, Vector2(0, -0.5), 4.8, 2.0, pal)
+	if v == 0: # quebrado: pedaço no chão
+		_blob(cv, Vector2(5.0, 0.5), 2.2, 1.4, pal)
+	var moss := _hex_pal(["2c4a26", "3d6530", "52803c", "6f9c4a", "93bb62"])
+	for i in 4:
+		_disc(cv, Vector2(rng.randf_range(-3, 3), -rng.randf_range(1, h * 0.5)), 0.8, moss[2])
+	cv.outline(Color("1e1c18"))
+	_shadow(cv, Vector2(1.5, 0.5), 7.0, 2.6)
+
+
+static func _ruin_wall(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	# Bloco isométrico baixo de pedra em fiadas (como um pedaço de muro),
+	# com o topo irregular (quebrado) e musgo.
+	var pal := _ruin_stone()
+	var h := 9.0 + v * 2.5
+	var ph := rng.randf() * TAU
+	cv.fill(-13, -h - 7.0, 13, 7.0, func(x: float, y: float) -> Color:
+		var e := 11.0
+		if absf(x) > e:
+			return NONE
+		var base_y := 5.5 * (1.0 - absf(x) / e) # borda de baixo (losango)
+		var top := -h + 2.0 * sin(x * 0.7 + ph) + base_y - 5.5
+		if y > base_y or y < top - 5.5 * (1.0 - absf(x) / e) * 0.0:
+			return NONE
+		var fv := y - top
+		if fv < 0.0:
+			return NONE
+		var left := x < 0.0
+		var t := 0.55 if left else 0.35
+		var row := floori(fv / 3.0)
+		var bx := x + (1.6 if row % 2 == 1 else 0.0)
+		if fmod(fv, 3.0) < 0.45 or fmod(absf(bx) + 10.0, 3.2) < 0.4:
+			t -= 0.22 # rejunte
+		if fv < 1.0:
+			t += 0.2 # topo pega luz
+		return TileArt._ramp(pal, t))
+	var moss := _hex_pal(["2c4a26", "3d6530", "52803c", "6f9c4a", "93bb62"])
+	for i in 5:
+		_disc(cv, Vector2(rng.randf_range(-9, 9), -h + rng.randf_range(-3, 1)), rng.randf_range(0.7, 1.2), moss[rng.randi_range(1, 3)])
+	cv.outline(Color("1e1c18"))
+	_shadow(cv, Vector2(1.0, 0.4), 11.0, 3.4)
+
+
+static func _reliquary(cv: Cv, rng: RandomNumberGenerator, open: bool) -> void:
+	var stone := _ruin_stone()
+	_blob(cv, Vector2(0, -2.0), 8.0, 3.6, stone) # pedestal
+	var gold := _hex_pal(["5a3a12", "8a5a1a", "c08a2a", "e8b84a", "fff0a0"])
+	if open:
+		_blob(cv, Vector2(0, -6.0), 5.0, 2.6, _hex_pal(["2a1a0a", "3a2410", "4a2e14", "5a381a", "6a4220"]))
+		_stroke(cv, Vector2(-5, -6), Vector2(-6, -13), 1.2, gold[1], gold[2]) # tampa aberta
+	else:
+		_blob(cv, Vector2(0, -6.5), 5.2, 3.4, gold)
+		_disc(cv, Vector2(0, -7.0), 1.3, Color("7fe0ff")) # joia
+		_glow(cv, Vector2(0, -7), 9.0, 6.0, Color(1.0, 0.85, 0.4, 0.35))
+	cv.outline(Color("1e1408"))
+	_shadow(cv, Vector2(1.0, 0.5), 9.0, 3.4)

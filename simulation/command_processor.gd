@@ -47,6 +47,12 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 			return _set_filter(cmd, peer_id)
 		Commands.RESEARCH:
 			return _research(cmd)
+		Commands.OPEN_RELIC:
+			return _open_relic(cmd, peer_id)
+		Commands.TRADE:
+			return _trade(cmd, peer_id)
+		Commands.TELEPORT:
+			return _teleport(cmd, peer_id)
 	push_warning("Comando desconhecido de %d: %s" % [peer_id, cmd])
 	return false
 
@@ -420,4 +426,65 @@ func _research(cmd: Dictionary) -> bool:
 		return false
 	done[tech] = true
 	Game.world_state["research"] = done
+	return true
+
+
+## Relicário de ruína: abre uma vez (fica aberto no mapa) e solta tesouro
+## que melhora com a distância do acampamento.
+func _open_relic(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var tile: Vector2i = cmd.get("tile", Vector2i.ZERO)
+	if player == null or Game.chunks == null:
+		return false
+	if Game.chunks.get_feature(tile) != Defs.Feature.RELICARIO:
+		return false
+	if player.grid_pos.distance_to(Vector2(tile)) > STATION_REACH:
+		return false
+	Game.set_tile_change(tile, Game.chunks.get_ground(tile), Game.chunks.get_ore(tile), Defs.Feature.RELICARIO_ABERTO)
+	var lvl := clampi(1 + int(Vector2(tile).length() / 220.0), 1, 6)
+	var loot := Loot.chest(lvl + 1, 0, hash([Game.world_seed, tile]))
+	loot[Defs.Item.ESSENCIA] = loot.get(Defs.Item.ESSENCIA, 0) + 5
+	Drops.spawn(Vector2(tile) + Vector2(1, 1), loot)
+	return true
+
+
+## Mascate: troca do dia (custo da mochila + acampamento, como a bancada).
+func _trade(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var i := int(cmd.get("index", -1))
+	if player == null or not (i in Defs.trades_today()):
+		return false
+	if player.grid_pos.distance_to(Trader.spot()) > STATION_REACH + 1.0:
+		return false
+	var r: Dictionary = Defs.TRADE_POOL[i]
+	if not can_craft(player, r) or not player.can_add(r["out"]):
+		return false
+	if not Game.creative:
+		for item in r["cost"]:
+			var need: int = r["cost"][item]
+			var from_bag := mini(need, player.count_of(item))
+			if from_bag > 0:
+				player.remove_item(item, from_bag)
+			if need - from_bag > 0:
+				Game.sim.storage[item] -= need - from_bag
+		Game.sim.storage_changed.emit()
+	var left := player.add_item(r["out"], r["n"])
+	if left > 0:
+		Drops.spawn(player.grid_pos, {r["out"]: left})
+	return true
+
+
+## Pedra de teleporte -> outra pedra de teleporte.
+func _teleport(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	if player == null or Game.sim == null or player.dungeon_id != "":
+		return false
+	var a := Game.sim.building_at(cmd.get("from", Vector2i.ZERO))
+	var b := Game.sim.building_at(cmd.get("to", Vector2i.ZERO))
+	if a == null or b == null or a == b or a.type != Defs.Building.TELEPORTE or b.type != Defs.Building.TELEPORTE:
+		return false
+	if player.grid_pos.distance_to(a.grid_center()) > STATION_REACH:
+		return false
+	player.grid_pos = b.grid_center() + Vector2(1.6, 1.6)
+	player.height_level = 0
 	return true

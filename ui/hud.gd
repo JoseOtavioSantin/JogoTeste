@@ -143,7 +143,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Game.ui_blocking:
 		return
 	if event.is_action_pressed("interagir") and _near_core_with_items():
-		Game.submit_command(Commands.deposit())
+		if Game.submit_command(Commands.deposit()):
+			Sfx.play("coin")
 		get_viewport().set_input_as_handled()
 		return
 	for i in PlayerState.HOTBAR_SIZE:

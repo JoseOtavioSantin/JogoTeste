@@ -18,6 +18,9 @@ var _mode := "" ## "craft" ou "research"
 var _hint_panel := PanelContainer.new()
 var _hint := Label.new()
 var _near: Building
+var _near_other := "" ## "trader" ou "relic" (sem construção)
+var _relic := Vector2i.ZERO
+var _tp_from: Building ## pedra de teleporte de onde se viaja
 
 
 func _ready() -> void:
@@ -104,16 +107,35 @@ func _process(_delta: float) -> void:
 	if _root.visible or Game.ui_blocking or Game.sim == null or state.dungeon_id != "":
 		_hint_panel.visible = false
 		return
+	_near_other = ""
 	var best := REACH
 	for b: Building in Game.sim.buildings.values():
-		if b.type in [Defs.Building.BANCADA, Defs.Building.BAU, Defs.Building.FILTRO]:
+		if b.type in [Defs.Building.BANCADA, Defs.Building.BAU, Defs.Building.FILTRO, Defs.Building.TELEPORTE]:
 			var d: float = state.grid_pos.distance_to(b.grid_center()) - b.size * 0.5
 			if d < best:
 				best = d
 				_near = b
-	_hint_panel.visible = _near != null
-	if _near:
+	if state.grid_pos.distance_to(Trader.spot()) < best:
+		_near = null
+		_near_other = "trader"
+		best = state.grid_pos.distance_to(Trader.spot())
+	var me := Vector2i(state.grid_pos.round())
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if Game.chunks.get_feature(me + Vector2i(dx, dy)) == Defs.Feature.RELICARIO:
+				_near = null
+				_near_other = "relic"
+				_relic = me + Vector2i(dx, dy)
+	_hint_panel.visible = _near != null or _near_other != ""
+	if _near_other == "trader":
+		_hint.text = "E: trocar com o mascate"
+		_hint_panel.reset_size()
+	elif _near_other == "relic":
+		_hint.text = "E: abrir o relicário"
+		_hint_panel.reset_size()
+	elif _near:
 		match _near.type:
+			Defs.Building.TELEPORTE: _hint.text = "E: viajar (pedra de teleporte)"
 			Defs.Building.BANCADA: _hint.text = "E: bancada do ferreiro"
 			Defs.Building.BAU: _hint.text = "E: pegar tudo do baú (%d itens)" % _near.total()
 			Defs.Building.FILTRO: _hint.text = "E: filtrar o item da mão"
@@ -132,9 +154,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		open("research")
 		get_viewport().set_input_as_handled()
 		return
+	if _near_other != "" and event.is_action_pressed("interagir"):
+		get_viewport().set_input_as_handled()
+		if _near_other == "trader":
+			open("trade")
+		elif Game.submit_command(Commands.open_relic(_relic)):
+			Sfx.play("chest")
+			Game.notify("Relicário aberto!", Color("f0c860"))
+		return
 	if _near and event.is_action_pressed("interagir"):
 		get_viewport().set_input_as_handled()
 		match _near.type:
+			Defs.Building.TELEPORTE:
+				_tp_from = _near
+				open("teleport")
 			Defs.Building.BANCADA:
 				open("craft")
 			Defs.Building.BAU:
@@ -171,6 +204,49 @@ func _rebuild() -> void:
 					Game.notify("Feito: " + Defs.item_name(r["out"]), Color("8fd06a")))
 			row.add_child(btn)
 			_list.add_child(row)
+	elif _mode == "trade":
+		_title.text = "Mascate"
+		_sub.text = "Trocas de hoje (mudam todo dia). Paga com a mochila e o acampamento."
+		for i: int in Defs.trades_today():
+			var r: Dictionary = Defs.TRADE_POOL[i]
+			var row := _row(r["out"], "%s%s" % [Defs.item_name(r["out"]), " x%d" % r["n"] if r["n"] > 1 else ""],
+				Defs.ITEM_INFO[r["out"]].get("desc", ""), r["cost"], func(item: int) -> int: return CommandProcessor.available(state, item))
+			var btn := Button.new()
+			btn.text = "Trocar"
+			btn.disabled = not CommandProcessor.can_craft(state, r)
+			btn.custom_minimum_size = Vector2(110, 0)
+			btn.pressed.connect(func() -> void:
+				if Game.submit_command(Commands.trade(i)):
+					Sfx.play("coin")
+					Game.notify("Troca feita: " + Defs.item_name(r["out"]), Color("8fd06a")))
+			row.add_child(btn)
+			_list.add_child(row)
+	elif _mode == "teleport":
+		_title.text = "Pedras de teleporte"
+		_sub.text = "Escolha para onde ir."
+		var any := false
+		for b: Building in Game.sim.buildings.values():
+			if b.type != Defs.Building.TELEPORTE or b == _tp_from:
+				continue
+			any = true
+			var c := b.grid_center()
+			var biome: int = Game.chunks.get_biome(Vector2i(c.round())) if Game.chunks else 0
+			var row := _row(-1, "Pedra em %d, %d  (%s)" % [int(c.x), int(c.y), Defs.BIOME_NAMES.get(biome, "?")],
+				"A %d tiles daqui." % int(c.distance_to(state.grid_pos)), {}, func(_i: int) -> int: return 0)
+			var btn := Button.new()
+			btn.text = "Ir"
+			btn.custom_minimum_size = Vector2(110, 0)
+			var to := b.origin
+			btn.pressed.connect(func() -> void:
+				if Game.submit_command(Commands.teleport(_tp_from.origin, to)):
+					Sfx.play("portal")
+					close())
+			row.add_child(btn)
+			_list.add_child(row)
+		if not any:
+			var l := Label.new()
+			l.text = "Nenhuma outra pedra construída ainda."
+			_list.add_child(l)
 	else:
 		_title.text = "Pesquisa"
 		_sub.text = "Gasta do acampamento. Libera construções e receitas da bancada."
