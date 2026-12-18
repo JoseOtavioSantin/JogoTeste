@@ -22,6 +22,8 @@ var camera := GameCamera.new()
 var free_camera := FreeCamera.new()
 var player: Player
 var build_tool := BuildTool.new()
+var pause_menu := PauseMenu.new()
+var cave_view: CaveView
 
 
 func _ready() -> void:
@@ -51,14 +53,16 @@ func _ready() -> void:
 
 	# Jogador local. Nasce na "home" (por enquanto, o ponto de pouso).
 	var state := Game.get_or_create_player(Game.local_peer_id)
-	state.grid_pos = Vector2(state.home_tile)
+	if not state.placed: # save carregado: continua onde estava
+		state.grid_pos = Vector2(state.home_tile)
+	state.placed = true
 	player = Player.new()
 	player.name = "Player_%d" % state.peer_id
 	player.state = state
 	chunks.y_root.add_child(player)
 
 	# Cavernas: teto que some ao entrar + escuridão com luz em volta do jogador.
-	var cave_view := CaveView.new()
+	cave_view = CaveView.new()
 	cave_view.name = "CaveView"
 	cave_view.chunks = chunks
 	cave_view.player = player
@@ -132,6 +136,9 @@ func _ready() -> void:
 	debug_hud.visible = false # F1 mostra
 	add_child(debug_hud)
 
+	pause_menu.name = "Pausa"
+	add_child(pause_menu)
+
 
 func _process(_delta: float) -> void:
 	# O mundo carrega em volta de cada jogador (e da câmera livre, se ativa).
@@ -141,12 +148,15 @@ func _process(_delta: float) -> void:
 	chunks.focus_points = points
 	# Do alto se vê mais longe: +3 tiles de visão por nível de altura.
 	fog.sight_radius = 11 + player.state.height_level * 3
+	Music.set_mood(_music_mood())
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
+		KEY_ESCAPE:
+			pause_menu.toggle()
 		KEY_F1:
 			$DebugHud.visible = not $DebugHud.visible
 		KEY_F2:
@@ -170,3 +180,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Revela um círculo grande: serve para testar que a névoa
 			# revelada continua revelada depois de descarregar e recarregar.
 			fog.reveal_circle(Game.world_to_tile(get_viewport().get_camera_2d().global_position), 60)
+
+
+## Música conforme onde o jogador está.
+func _music_mood() -> String:
+	var tile := Vector2i((player.state.grid_pos + Vector2(0.5, 0.5)).floor())
+	var biome := chunks.get_biome(tile)
+	if biome == Defs.Biome.MASMORRA:
+		return "masmorra"
+	if cave_view.inside:
+		return "caverna"
+	return "planalto"

@@ -49,3 +49,13 @@ func tick(_sim: Simulation) -> void:
 ## Retorna true se aceitou (o item passa a ser desta construção).
 func accept_item(_sim: Simulation, _item: int, _from_tile: Vector2i) -> bool:
 	return false
+
+
+## Estado próprio para o save (além de id, tipo, origem e rotação).
+func save_data() -> Dictionary:
+	return {}
+
+
+## Volta ao estado salvo por save_data().
+func load_data(_d: Dictionary) -> void:
+	pass

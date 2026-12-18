@@ -10,6 +10,10 @@ extends Node
 signal tile_changed(tile: Vector2i)
 ## Modo criativo ligado/desligado (F9).
 signal creative_changed
+## O jogo foi salvo (no slot indicado).
+signal saved(slot: int)
+## Aviso grande no meio da tela (subiu de nível, Despertar, jogo salvo...).
+signal notice(text: String, color: Color)
 
 ## Modo criativo (para testes): construir de graça e sem limite de alcance.
 ## Liga com F9 no jogo ou pela linha de comando: godot -- --criativo
@@ -19,6 +23,15 @@ var creative := false:
 		creative_changed.emit()
 
 var world_seed: int = 0
+## Slot do save deste mundo (-1 = não salva: testes, F6).
+var save_slot := -1
+## Segundos jogados neste mundo.
+var play_time := 0.0
+## Estado salvo de outros sistemas (masmorras, Despertar, pesquisa...): cada um
+## guarda o seu numa chave própria. Vai inteiro para o save.
+var world_state := {}
+const AUTOSAVE_SECONDS := 300.0
+var _autosave_acc := 0.0
 var world_gen: WorldGen
 ## Entradas de masmorra (vêm da seed).
 var dungeons: DungeonSites
@@ -59,6 +72,7 @@ var _processor := CommandProcessor.new()
 
 func _ready() -> void:
 	_setup_input()
+	Settings.load_settings()
 	# Seed pela linha de comando: godot -- --seed=1234
 	var seed_value := randi()
 	for arg in OS.get_cmdline_user_args():
@@ -79,6 +93,10 @@ func start_world(seed_value: int) -> void:
 	changes.clear()
 	revealed.clear()
 	ore_mined.clear()
+	world_state = {}
+	play_time = 0.0
+	save_slot = -1
+	_autosave_acc = 0.0
 	players.clear()
 	_processor = CommandProcessor.new()
 	chunks = null # a cena antiga (se houver) vai ser recriada
@@ -221,3 +239,25 @@ func _start_base() -> void:
 func _physics_process(delta: float) -> void:
 	if sim:
 		sim.advance(delta)
+
+
+func _process(delta: float) -> void:
+	if chunks == null or not is_instance_valid(chunks) or get_tree().paused:
+		return
+	play_time += delta
+	if save_slot >= 0:
+		_autosave_acc += delta
+		if _autosave_acc >= AUTOSAVE_SECONDS:
+			_autosave_acc = 0.0
+			SaveGame.save(save_slot)
+
+
+## Fechar a janela salva o mundo (se ele tem slot).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and save_slot >= 0 and chunks != null and is_instance_valid(chunks):
+		SaveGame.save(save_slot)
+
+
+## Mostra um aviso no meio da tela (a HUD escuta o sinal "notice").
+func notify(text: String, color := Color("f2e8d5")) -> void:
+	notice.emit(text, color)

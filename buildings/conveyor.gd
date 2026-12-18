@@ -57,3 +57,14 @@ func accept_item(_sim: Simulation, item: int, from_tile: Vector2i) -> bool:
 	pos.append(0.0)
 	moving.append(1)
 	return true
+
+
+func save_data() -> Dictionary:
+	return {"items": items, "pos": pos}
+
+
+func load_data(d: Dictionary) -> void:
+	items = d.get("items", PackedInt32Array())
+	pos = d.get("pos", PackedFloat32Array())
+	moving = PackedByteArray()
+	moving.resize(items.size())

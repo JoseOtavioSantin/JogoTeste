@@ -21,6 +21,8 @@ var _coords := Label.new()
 var _toast_rows: Dictionary = {}
 var _storage_row := HBoxContainer.new()
 var _prompt := Label.new()
+var _notices := VBoxContainer.new()
+var _save_tag := Label.new()
 
 
 func _ready() -> void:
@@ -105,6 +107,25 @@ func _ready() -> void:
 	bottom.move_child(_prompt, 0)
 	state.items_deposited.connect(_on_items_deposited)
 
+	# --- Avisos grandes (meio da tela, um pouco acima) ---
+	_notices.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_notices.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notices.position.y = 150
+	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_notices)
+	Game.notice.connect(_on_notice)
+	# "Salvo" discreto no canto de baixo à direita
+	_save_tag.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_save_tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_save_tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_save_tag.position = Vector2(-16, -16)
+	_save_tag.modulate.a = 0.0
+	_save_tag.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+	root.add_child(_save_tag)
+	Game.saved.connect(func(slot: int) -> void:
+		_save_tag.text = "Jogo salvo (espaço %d)" % slot
+		_save_tag.modulate.a = 3.0)
+
 	state.stats_changed.connect(_status.queue_redraw)
 	state.inventory_changed.connect(_on_inventory_changed)
 	state.item_added.connect(_on_item_added)
@@ -186,6 +207,7 @@ func _process(delta: float) -> void:
 			_toast_rows.erase(item)
 	_selected_timer -= delta
 	_selected_label.modulate.a = clampf(_selected_timer / 0.5, 0.0, 1.0)
+	_save_tag.modulate.a = maxf(0.0, _save_tag.modulate.a - delta)
 	# Coordenadas e bioma embaixo do minimapa.
 	var t := Vector2i(state.grid_pos.round())
 	var biome := "?"
@@ -259,3 +281,18 @@ func _near_core_with_items() -> bool:
 func _on_items_deposited(items: Dictionary) -> void:
 	for item in items:
 		_toast(item, "%d %s → núcleo" % [items[item], Defs.item_name(item)])
+
+
+func _on_notice(text: String, color: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 6)
+	_notices.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)

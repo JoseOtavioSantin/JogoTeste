@@ -269,3 +269,40 @@ func give_starter_kit() -> void:
 	_set_slot(2, Defs.Item.CAJADO, 1)
 	_set_slot(3, Defs.Item.MACHADO, 1)
 	inventory_changed.emit()
+
+
+# --- Save ----------------------------------------------------------------------
+## Campos salvos como estão (o resto tem tratamento próprio em save_data).
+const SAVE_PROPS := ["display_name", "color", "grid_pos", "height_level", "max_hp", "hp",
+	"max_mana", "mana", "level", "xp", "slot_item", "slot_count", "selected_slot",
+	"home_tile", "dungeon_id", "dungeon_return"]
+
+## Já foi posto no mundo (save carregado): não volta para a home ao abrir a cena.
+var placed := false
+
+
+func save_data() -> Dictionary:
+	var d := {}
+	for k in SAVE_PROPS:
+		d[k] = get(k)
+	var eq := {}
+	for s in equipment:
+		eq[s] = equipment[s]
+	d["equipment"] = eq
+	return d
+
+
+func load_data(d: Dictionary) -> void:
+	for k in SAVE_PROPS:
+		if d.has(k):
+			set(k, d[k])
+	var eq: Dictionary = d.get("equipment", {})
+	for s in eq:
+		if equipment.has(s):
+			equipment[s] = int(eq[s])
+	if slot_item.size() < INV_SIZE: # save antigo com menos slots
+		slot_item.resize(INV_SIZE)
+		slot_count.resize(INV_SIZE)
+	placed = true
+	inventory_changed.emit()
+	stats_changed.emit()

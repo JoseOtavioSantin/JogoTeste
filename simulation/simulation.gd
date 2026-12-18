@@ -130,7 +130,8 @@ func ore_under(origin: Vector2i, n: int) -> Vector2i:
 #  Mudanças (chamadas pelo CommandProcessor, já validadas)
 # =============================================================================
 
-func place(type: int, origin: Vector2i, rot := 0) -> Building:
+## Objeto (vazio) da construção de um tipo. null = tipo desconhecido.
+static func new_building(type: int) -> Building:
 	var b: Building
 	match type:
 		Defs.Building.ESTEIRA: b = Conveyor.new()
@@ -139,6 +140,13 @@ func place(type: int, origin: Vector2i, rot := 0) -> Building:
 			b.type = type
 		Defs.Building.NUCLEO: b = Core.new()
 		_: return null
+	return b
+
+
+func place(type: int, origin: Vector2i, rot := 0) -> Building:
+	var b := new_building(type)
+	if b == null:
+		return null
 	b.id = _next_id
 	_next_id += 1
 	b.origin = origin
@@ -260,3 +268,38 @@ func upgrade_target(type: int, origin: Vector2i) -> Building:
 			and Defs.BUILDING_INFO[b.type]["tier"] < Defs.BUILDING_INFO[type]["tier"]:
 		return b
 	return null
+
+
+# =============================================================================
+#  Save
+# =============================================================================
+
+func save_data() -> Dictionary:
+	var list := []
+	for b in buildings.values():
+		list.append({"id": b.id, "type": b.type, "origin": b.origin, "rot": b.rot, "data": b.save_data()})
+	return {"buildings": list, "storage": storage.duplicate(), "tick": tick_count, "next_id": _next_id}
+
+
+## Recria as construções salvas (antes da cena existir: não mexe no mapa).
+func load_data(d: Dictionary) -> void:
+	buildings.clear()
+	cells.clear()
+	storage.clear()
+	for e: Dictionary in d.get("buildings", []):
+		var b := new_building(e["type"])
+		if b == null:
+			continue
+		b.id = e["id"]
+		b.origin = e["origin"]
+		b.rot = e["rot"]
+		b.load_data(e.get("data", {}))
+		for t in b.tiles():
+			cells[t] = b.id
+		buildings[b.id] = b
+	var st: Dictionary = d.get("storage", {})
+	for item in st:
+		storage[int(item)] = int(st[item])
+	tick_count = d.get("tick", 0)
+	_next_id = d.get("next_id", buildings.size() + 1)
+	storage_changed.emit()

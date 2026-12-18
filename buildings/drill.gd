@@ -59,3 +59,18 @@ func tick(sim: Simulation) -> void:
 static func interval_for(drill_type: int, ore: int, count: int) -> int:
 	var speed: float = Defs.BUILDING_INFO[drill_type].get("speed", 1.0)
 	return maxi(1, ceili(Defs.ORE_INFO[ore]["hardness"] * BASE_TICKS / (count * speed)))
+
+
+func save_data() -> Dictionary:
+	return {"ore_item": ore_item, "ore_tiles": ore_tiles, "interval": interval,
+		"progress": progress, "buffer": buffer, "out": _out_index}
+
+
+func load_data(d: Dictionary) -> void:
+	ore_item = d.get("ore_item", ore_item)
+	ore_tiles = d.get("ore_tiles", ore_tiles)
+	interval = d.get("interval", interval)
+	progress = d.get("progress", 0)
+	buffer = d.get("buffer", 0)
+	_out_index = d.get("out", 0)
+	_neighbors = neighbors()

@@ -11,13 +11,15 @@ config_version=5
 [application]
 
 config/name="Expedição"
-run/main_scene="res://main.tscn"
+run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 
 Defs="*res://autoload/defs.gd"
 Game="*res://autoload/game.gd"
+Sfx="*res://autoload/sfx.gd"
+Music="*res://autoload/music.gd"
 
 [display]
 
