@@ -34,6 +34,9 @@ var can_mine_hover := false
 var mining_tile := Vector2i.ZERO
 var mining_progress := 0.0 ## 0..1 até sair o próximo item
 var is_mining := false
+var work_kind := "" ## "ore" (jazida) ou "feature" (árvore, rocha...)
+var work_with_axe := false ## cortando árvore com machado (animação do machado)
+var work_hint := "" ## por que não dá para minerar/quebrar o tile do mouse
 
 var _facing := Vector2.RIGHT ## direção na tela para onde o boneco olha
 var _walk_time := 0.0
@@ -46,6 +49,7 @@ var _height_visual := 0.0
 ## Deslocamento entre a posição do Node (usada para ordenar o desenho) e onde
 ## o boneco é realmente desenhado.
 var _draw_offset := Vector2.ZERO
+var _outfit := Color(-1, -1, -1) ## cor da roupa já aplicada no material
 
 
 func _ready() -> void:
@@ -70,6 +74,10 @@ func _physics_process(delta: float) -> void:
 	elif _moving:
 		_walk_time += delta
 	_height_visual = move_toward(_height_visual, state.height_level, CLIMB_SPEED * delta)
+	if not state.color.is_equal_approx(_outfit):
+		_outfit = state.color
+		material = CharacterSheet.outfit_material(_outfit)
+		_ghost.material = material
 	_update_position()
 	queue_redraw()
 	_ghost.queue_redraw()
@@ -172,7 +180,10 @@ func _is_free(p: Vector2) -> bool:
 
 func _local_mining(delta: float) -> void:
 	hover_tile = Game.world_to_tile(get_global_mouse_position())
-	can_mine_hover = _can_mine(hover_tile)
+	var held := state.slot_item[state.selected_slot]
+	var work := _work_here(hover_tile, held)
+	can_mine_hover = work.get("ok", false)
+	work_hint = work.get("why", "")
 	# Com menu aberto ou mouse em cima da HUD, o clique é da interface.
 	var mouse_on_ui := Game.ui_blocking or get_viewport().gui_get_hovered_control() != null
 	if mouse_on_ui or not (Input.is_action_pressed("minerar") and can_mine_hover):
@@ -183,24 +194,37 @@ func _local_mining(delta: float) -> void:
 		mining_tile = hover_tile
 		mining_progress = 0.0
 	is_mining = true
+	work_kind = work["kind"]
+	work_with_axe = Defs.weapon_base(held) == Defs.Item.MACHADO and work_kind == "feature"
 	_facing = (Game.tile_to_world(mining_tile) - Game.grid_to_world(state.grid_pos)).normalized()
-	var ore := Game.chunks.get_ore(mining_tile)
-	mining_progress += delta / float(Defs.ORE_INFO[ore]["hardness"])
+	mining_progress += delta / maxf(float(work["time"]), 0.05)
 	if mining_progress >= 1.0:
 		mining_progress = 0.0
-		# Não mexemos no inventário aqui: pedimos ao "host" (Game) para minerar.
-		if Game.submit_command(Commands.mine(mining_tile)):
-			Sfx.play_at("mine", position, -4.0, randf_range(0.9, 1.1))
-			var oc: Color = Defs.ORE_INFO[ore]["color"]
-			CombatFx.puff(get_parent(), Game.tile_to_world(mining_tile) + Vector2(0, -4), oc, 8, 50.0)
+		var col := Color("9a6a3a")
+		var ok := false
+		# Não mexemos no inventário aqui: pedimos ao "host" (Game).
+		if work_kind == "ore":
+			col = Defs.ORE_INFO[Game.chunks.get_ore(mining_tile)]["color"]
+			ok = Game.submit_command(Commands.mine(mining_tile, held))
+		else:
+			var h: Dictionary = Defs.HARVEST[Game.chunks.get_feature(mining_tile)]
+			col = Defs.ITEM_INFO[h["item"]]["color"]
+			ok = Game.submit_command(Commands.harvest(mining_tile, held))
+			if ok:
+				is_mining = false
+		if ok:
+			Sfx.play_at("mine", position, -4.0, randf_range(0.9, 1.1) * (0.7 if work_kind == "feature" else 1.0))
+			CombatFx.puff(get_parent(), Game.tile_to_world(mining_tile) + Vector2(0, -4), col, 8, 50.0)
 
 
-func _can_mine(tile: Vector2i) -> bool:
-	return not Game.build_tool_active \
-		and Game.sim.building_at(tile) == null \
-		and Game.chunks.get_ore(tile) > Defs.Ore.NONE \
-		and Game.is_revealed(tile) \
-		and state.grid_pos.distance_to(Vector2(tile)) <= MINE_REACH
+## O que dá para fazer no tile (minerar/quebrar) com o item da mão, já
+## conferindo alcance, construção em cima e névoa.
+func _work_here(tile: Vector2i, held: int) -> Dictionary:
+	if Game.build_tool_active or Game.sim.building_at(tile) != null or not Game.is_revealed(tile):
+		return {}
+	if state.grid_pos.distance_to(Vector2(tile)) > MINE_REACH:
+		return {}
+	return CommandProcessor.work_target(tile, held)
 
 
 # ===========================================================================
@@ -231,13 +255,29 @@ func _draw_body(ci: CanvasItem, with_shadow: bool) -> void:
 	ci.draw_set_transform(_draw_offset)
 	if with_shadow:
 		_ellipse(ci, Vector2(0, 0), 7.0, 2.5, Color(0, 0, 0, 0.35))
+	# Exploradora sem arte própria: cabelo longo atrás e na frente do corpo.
+	var long_hair := state.sex == "f" and not CharacterSheet.has_female_art()
+	if long_hair:
+		CharacterSheet.draw_long_hair(ci, _sprite_row(), true)
+	_draw_sprite(ci)
+	if long_hair:
+		CharacterSheet.draw_long_hair(ci, _sprite_row(), false)
+
+
+func _draw_sprite(ci: CanvasItem) -> void:
 	# Atacando: animação do corpo com a arma (se tiver a arte).
 	var atk := combat.attack_sheet()
 	if atk and not is_mining:
 		atk.draw_frame(ci, _sprite_row(), combat.attack_col())
 		return
-	var sheet := CharacterSheet.get_default()
-	var mine_sheet := CharacterSheet.get_anim(CharacterSheet.ANIM_MINING)
+	var sheet := CharacterSheet.get_default(state.sex)
+	var mine_sheet := CharacterSheet.get_anim(CharacterSheet.ANIM_MINING, state.sex)
+	if is_mining and work_with_axe:
+		# Cortando árvore: golpes do machado no ritmo do progresso.
+		var axe := CharacterSheet.get_anim(PlayerCombat.ATTACK_ANIM[Defs.Item.MACHADO], state.sex)
+		if axe:
+			axe.draw_frame(ci, _sprite_row(), mini(int(fmod(mining_progress * 2.0, 1.0) * axe.cols), axe.cols - 1))
+			return
 	if is_mining and mine_sheet:
 		# O golpe acompanha o progresso: quadro 4 (picareta no chão) chega
 		# junto com o item. Minério duro = golpe mais lento.
@@ -268,7 +308,7 @@ func _draw_body(ci: CanvasItem, with_shadow: bool) -> void:
 	else:
 		_draw_placeholder(ci)
 	# Sem animação de mineração: picareta desenhada em código.
-	if is_mining:
+	if is_mining and not work_with_axe:
 		var side := 1.0 if _facing.x >= 0.0 else -1.0
 		var swing := sin(Time.get_ticks_msec() * 0.025) * 0.8
 		var hand := Vector2(side * 5.0, -12)

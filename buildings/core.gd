@@ -9,5 +9,5 @@ func _init() -> void:
 
 
 func accept_item(sim: Simulation, item: int, _from_tile: Vector2i) -> bool:
-	sim.store(item, 1)
-	return true
+	# Estoque cheio deste item: a esteira espera (o acampamento precisa melhorar).
+	return sim.store(item, 1) == 1

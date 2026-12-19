@@ -121,7 +121,11 @@ enum Item { NONE, MINERIO_FERRO, MINERIO_COBRE, CARVAO, CRISTAL_PULSANTE, METAL_
 	# troféus dos chefes
 	COROA_REI, NUCLEO_GOLEM, CORACAO_ENT, PELE_YETI, CHIFRE_DEMONIO, FILACTERIO,
 	# itens das construções novas
-	MUNICAO, CAMA }
+	MUNICAO, CAMA,
+	# coleta (árvores e pedras) e ferramentas
+	MADEIRA, PEDRA, PICARETA_1, PICARETA_2, PICARETA_3, PICARETA_4,
+	# armas fabricáveis com elemento
+	CLAVA, MARTELO, CAJADO_FOGO, CAJADO_GELO, ARCO_FOGO, ESPADA_SAGRADA, LANCA_GELO }
 
 # --- Minérios (desenhados por cima do chão) --------------------------------
 enum Ore { NONE, FERRO, COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO }
@@ -131,11 +135,11 @@ enum Ore { NONE, FERRO, COBRE, CARVAO, CRISTAL_PULSANTE, METAL_VIVO }
 ## "item": o que sai ao minerar. "hardness": segundos para tirar 1 item na mão.
 ## "amount": quantos itens cada tile de jazida tem antes de se esgotar.
 const ORE_INFO := {
-	Ore.FERRO: {"name": "Ferro", "color": Color("b8b2a8"), "biomes": [Biome.PLANALTO, Biome.DESERTO, Biome.TUNDRA], "freq": 0.09, "threshold": 0.62, "item": Item.MINERIO_FERRO, "hardness": 0.7, "amount": 60},
-	Ore.COBRE: {"name": "Cobre", "color": Color("d0844a"), "biomes": [Biome.PLANALTO, Biome.PANTANO, Biome.DESERTO], "freq": 0.09, "threshold": 0.64, "item": Item.MINERIO_COBRE, "hardness": 0.6, "amount": 60},
-	Ore.CARVAO: {"name": "Carvão", "color": Color("2a2a2a"), "biomes": [Biome.PLANALTO, Biome.CAVERNAS, Biome.FLORESTA], "freq": 0.1, "threshold": 0.65, "item": Item.CARVAO, "hardness": 0.5, "amount": 80},
-	Ore.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "biomes": [Biome.CAVERNAS, Biome.TUNDRA], "freq": 0.12, "threshold": 0.6, "item": Item.CRISTAL_PULSANTE, "hardness": 1.2, "amount": 40},
-	Ore.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "biomes": [Biome.PANTANO, Biome.FLORESTA], "freq": 0.1, "threshold": 0.63, "item": Item.METAL_VIVO, "hardness": 1.0, "amount": 40},
+	Ore.FERRO: {"name": "Ferro", "color": Color("b8b2a8"), "biomes": [Biome.PLANALTO, Biome.DESERTO, Biome.TUNDRA], "freq": 0.09, "threshold": 0.62, "tier": 1, "item": Item.MINERIO_FERRO, "hardness": 0.7, "amount": 60},
+	Ore.COBRE: {"name": "Cobre", "color": Color("d0844a"), "biomes": [Biome.PLANALTO, Biome.PANTANO, Biome.DESERTO], "freq": 0.09, "threshold": 0.64, "tier": 1, "item": Item.MINERIO_COBRE, "hardness": 0.6, "amount": 60},
+	Ore.CARVAO: {"name": "Carvão", "color": Color("2a2a2a"), "biomes": [Biome.PLANALTO, Biome.CAVERNAS, Biome.FLORESTA], "freq": 0.1, "threshold": 0.65, "tier": 1, "item": Item.CARVAO, "hardness": 0.5, "amount": 80},
+	Ore.CRISTAL_PULSANTE: {"name": "Cristal pulsante", "color": Color("c46cff"), "biomes": [Biome.CAVERNAS, Biome.TUNDRA], "freq": 0.12, "threshold": 0.6, "tier": 2, "item": Item.CRISTAL_PULSANTE, "hardness": 1.2, "amount": 40},
+	Ore.METAL_VIVO: {"name": "Metal vivo", "color": Color("5fd38a"), "biomes": [Biome.PANTANO, Biome.FLORESTA], "freq": 0.1, "threshold": 0.63, "tier": 3, "item": Item.METAL_VIVO, "hardness": 1.0, "amount": 40},
 }
 
 ## Nome e cor (placeholder) de cada item.
@@ -231,6 +235,35 @@ const ITEM_INFO := {
 		"desc": "Para as torretas. Feita na bancada com barras de ferro."},
 	Item.CAMA: {"name": "Saco de dormir", "color": Color("8a5a4a"), "stack": 5,
 		"desc": "Coloque no chão (F) para virar sua nova 'casa': é onde você renasce."},
+	# --- coleta ---
+	Item.MADEIRA: {"name": "Madeira", "color": Color("9a6a3a"), "stack": 100,
+		"desc": "Das árvores (corte com o machado na mão). Usada em ferramentas, armas e no acampamento."},
+	Item.PEDRA: {"name": "Pedra", "color": Color("8a8a90"), "stack": 100,
+		"desc": "Das rochas (quebre com a picareta na mão). Usada em ferramentas, armas e no acampamento."},
+	# --- picaretas ("pick": nível; "speed": rapidez) ---
+	Item.PICARETA_1: {"name": "Picareta de pedra", "color": Color("8a8a90"), "stack": 1, "pick": 1, "speed": 1.0,
+		"desc": "Minera ferro, cobre e carvão, e quebra rochas."},
+	Item.PICARETA_2: {"name": "Picareta de ferro", "color": Color("c8ccd4"), "stack": 1, "pick": 2, "speed": 1.3,
+		"desc": "Minera também o cristal pulsante. 30% mais rápida."},
+	Item.PICARETA_3: {"name": "Picareta de aço", "color": Color("e0e4ec"), "stack": 1, "pick": 3, "speed": 1.7,
+		"desc": "Minera também o metal vivo. 70% mais rápida."},
+	Item.PICARETA_4: {"name": "Picareta viva", "color": Color("6ae0c0"), "stack": 1, "pick": 4, "speed": 2.4,
+		"desc": "Minera tudo, muito rápido."},
+	# --- armas fabricáveis ("element": tipo de dano; ver DAMAGE_VS) ---
+	Item.CLAVA: {"name": "Clava de pedra", "color": Color("8a8a90"), "stack": 1, "equip": "arma", "art": 3, "weapon": Item.MACHADO, "power": 0.8, "element": "impacto", "tint": Color("b0b0b8"),
+		"desc": "Madeira e pedra. Esmaga: forte contra pedra, cristal e ossos."},
+	Item.MARTELO: {"name": "Martelo de guerra", "color": Color("a8a8b0"), "stack": 1, "equip": "arma", "art": 3, "weapon": Item.MACHADO, "power": 1.5, "element": "impacto", "tint": Color("d0d4dc"),
+		"desc": "Ferro pesado. Esmaga golens, esqueletos e cristais."},
+	Item.CAJADO_FOGO: {"name": "Cajado de fogo", "color": Color("ff7a3a"), "stack": 1, "equip": "arma", "art": 2, "weapon": Item.CAJADO, "power": 1.4, "element": "fogo", "tint": Color("ff9a5a"),
+		"desc": "Orbes de fogo. Forte contra madeira (plantas, Ent), gelo e carne."},
+	Item.CAJADO_GELO: {"name": "Cajado de gelo", "color": Color("7ad0ff"), "stack": 1, "equip": "arma", "art": 2, "weapon": Item.CAJADO, "power": 1.4, "element": "gelo", "tint": Color("9ae0ff"),
+		"desc": "Orbes de gelo. Forte contra criaturas de fogo (diabretes, Demônio da Forja)."},
+	Item.ARCO_FOGO: {"name": "Arco flamejante", "color": Color("ff8a4a"), "stack": 1, "equip": "arma", "art": 1, "weapon": Item.ARCO, "power": 1.4, "element": "fogo", "tint": Color("ffa060"),
+		"desc": "Flechas em chamas. Forte contra madeira, gelo e carne."},
+	Item.ESPADA_SAGRADA: {"name": "Espada sagrada", "color": Color("fff0a0"), "stack": 1, "equip": "arma", "art": 0, "weapon": Item.ESPADA, "power": 1.5, "element": "sagrado", "tint": Color("fff4c0"),
+		"desc": "Lâmina abençoada. Muito forte contra esqueletos, espíritos e o Lich."},
+	Item.LANCA_GELO: {"name": "Lança de gelo", "color": Color("8ad8ff"), "stack": 1, "equip": "arma", "weapon": Item.LANCA, "power": 1.4, "element": "gelo",
+		"desc": "Ponta de gelo eterno. Forte contra fogo."},
 }
 
 ## Slots de equipamento do personagem (ordem em que aparecem no menu).
@@ -537,6 +570,24 @@ const RECIPES := [
 	{"out": Item.CAJADO_3, "n": 1, "cost": {Item.CAJADO_2: 1, Item.LIGA_VIVA: 8, Item.FILACTERIO: 1}, "tech": "vida"},
 	{"out": Item.MACHADO_3, "n": 1, "cost": {Item.MACHADO_2: 1, Item.LIGA_VIVA: 10, Item.CHIFRE_DEMONIO: 1}, "tech": "vida"},
 	{"out": Item.ARMADURA_3, "n": 1, "cost": {Item.ARMADURA_2: 1, Item.LIGA_VIVA: 15, Item.NUCLEO_GOLEM: 1, Item.PELE_YETI: 1}, "tech": "vida"},
+	# ferramentas (madeira e pedra vêm das árvores e rochas)
+	{"out": Item.PICARETA_1, "n": 1, "cost": {Item.MADEIRA: 5, Item.PEDRA: 8}},
+	{"out": Item.PICARETA_2, "n": 1, "cost": {Item.MADEIRA: 8, Item.MINERIO_FERRO: 20}},
+	{"out": Item.PICARETA_3, "n": 1, "cost": {Item.MADEIRA: 10, Item.BARRA_FERRO: 15}, "tech": "fundicao"},
+	{"out": Item.PICARETA_4, "n": 1, "cost": {Item.BARRA_FERRO: 10, Item.LIGA_VIVA: 6}, "tech": "vida"},
+	# armas básicas (para refazer as perdidas)
+	{"out": Item.ESPADA, "n": 1, "cost": {Item.MADEIRA: 4, Item.MINERIO_FERRO: 12}},
+	{"out": Item.ARCO, "n": 1, "cost": {Item.MADEIRA: 12, Item.OSSO: 2}},
+	{"out": Item.CAJADO, "n": 1, "cost": {Item.MADEIRA: 8, Item.CRISTAL_PULSANTE: 4}},
+	{"out": Item.MACHADO, "n": 1, "cost": {Item.MADEIRA: 6, Item.MINERIO_FERRO: 10}},
+	# armas com elemento
+	{"out": Item.CLAVA, "n": 1, "cost": {Item.MADEIRA: 8, Item.PEDRA: 12}},
+	{"out": Item.MARTELO, "n": 1, "cost": {Item.MADEIRA: 10, Item.PEDRA: 20, Item.BARRA_FERRO: 12}, "tech": "fundicao"},
+	{"out": Item.CAJADO_FOGO, "n": 1, "cost": {Item.CAJADO: 1, Item.MADEIRA: 10, Item.CARVAO: 25, Item.ESSENCIA: 5}},
+	{"out": Item.ARCO_FOGO, "n": 1, "cost": {Item.ARCO: 1, Item.MADEIRA: 10, Item.CARVAO: 20}},
+	{"out": Item.CAJADO_GELO, "n": 1, "cost": {Item.CAJADO: 1, Item.CRISTAL_PULSANTE: 12, Item.PEDRA: 10, Item.ESSENCIA: 5}},
+	{"out": Item.LANCA_GELO, "n": 1, "cost": {Item.LANCA: 1, Item.CRISTAL_PULSANTE: 10, Item.OSSO: 4}},
+	{"out": Item.ESPADA_SAGRADA, "n": 1, "cost": {Item.ESPADA: 1, Item.BARRA_COBRE: 12, Item.ESSENCIA: 12, Item.OSSO: 8}, "tech": "fundicao"},
 ]
 
 
@@ -679,6 +730,11 @@ func item_stats_text(item: int) -> String:
 			"spin": "giro", "poison": "corte venenoso", "volley": "rajada de virotes"}
 		if sp.has("type"):
 			out.append("Especial (Q ou botão direito): %s" % NAMES.get(sp["type"], sp["type"]))
+		var el := weapon_element(item)
+		var strong := strong_against(item)
+		out.append("Dano de %s" % ELEMENT_NAMES.get(el, el) + ("  ·  forte contra: %s" % ", ".join(strong) if not strong.is_empty() else ""))
+	if info.has("pick"):
+		out.append("Picareta nível %d  ·  rapidez x%.1f" % [info["pick"], info.get("speed", 1.0)])
 	if info.has("defense"):
 		out.append("Defesa: %d%%" % int(info["defense"] * 100))
 	if info.has("regen"):
@@ -695,3 +751,129 @@ func item_stats_text(item: int) -> String:
 		var u: Dictionary = info["use"]
 		out.append("F: usar (" + ("+%d vida" % u["hp"] if u.has("hp") else "+%d mana" % u["mana"]) + ")")
 	return "\n".join(out)
+
+
+# =============================================================================
+#  Coleta: árvores, rochas e outros obstáculos do mapa
+# =============================================================================
+## O que cada enfeite dá ao ser quebrado. "tool": "machado" (arma tipo
+## machado na mão), "picareta" (qualquer picareta) ou "mao" (qualquer coisa).
+## "time": segundos para quebrar (a picareta mais forte é mais rápida).
+const HARVEST := {
+	Feature.ARVORE: {"item": Item.MADEIRA, "n": 4, "tool": "machado", "time": 1.2},
+	Feature.PINHEIRO: {"item": Item.MADEIRA, "n": 4, "tool": "machado", "time": 1.2},
+	Feature.ARVORE_PANTANO: {"item": Item.MADEIRA, "n": 4, "tool": "machado", "time": 1.3},
+	Feature.ARVORE_GRANDE: {"item": Item.MADEIRA, "n": 9, "tool": "machado", "time": 2.6},
+	Feature.PINHEIRO_NEVE: {"item": Item.MADEIRA, "n": 4, "tool": "machado", "time": 1.3},
+	Feature.TOCO: {"item": Item.MADEIRA, "n": 2, "tool": "machado", "time": 0.7},
+	Feature.CACTO: {"item": Item.MADEIRA, "n": 2, "tool": "machado", "time": 0.7},
+	Feature.ARBUSTO: {"item": Item.MADEIRA, "n": 1, "tool": "mao", "time": 0.5},
+	Feature.JUNCO: {"item": Item.MADEIRA, "n": 1, "tool": "mao", "time": 0.4},
+	Feature.PEDRA: {"item": Item.PEDRA, "n": 5, "tool": "picareta", "time": 1.6},
+	Feature.PEDRINHAS: {"item": Item.PEDRA, "n": 1, "tool": "mao", "time": 0.4},
+	Feature.ESTALAGMITE: {"item": Item.PEDRA, "n": 3, "tool": "picareta", "time": 1.4},
+	Feature.RUINA_PILAR: {"item": Item.PEDRA, "n": 4, "tool": "picareta", "time": 1.8},
+	Feature.RUINA_MURO: {"item": Item.PEDRA, "n": 6, "tool": "picareta", "time": 2.2},
+	Feature.CRANIO: {"item": Item.OSSO, "n": 2, "tool": "mao", "time": 0.5},
+}
+
+
+## Nível da picareta (0 = não é picareta).
+func pick_tier(item: int) -> int:
+	return int(ITEM_INFO.get(item, {}).get("pick", 0))
+
+
+## O item na mão serve para quebrar este enfeite?
+func tool_ok(item: int, tool: String) -> bool:
+	match tool:
+		"machado": return weapon_base(item) == Item.MACHADO
+		"picareta": return pick_tier(item) > 0
+	return true
+
+
+# =============================================================================
+#  Elementos: armas fortes ou fracas conforme o bicho
+# =============================================================================
+## Tipo de dano de cada arma básica (as variantes podem ter "element").
+const WEAPON_ELEMENT := {
+	Item.ESPADA: "corte", Item.ADAGAS: "corte", Item.MACHADO: "corte",
+	Item.ARCO: "perfurante", Item.BESTA: "perfurante", Item.LANCA: "perfurante",
+	Item.CAJADO: "arcano",
+}
+const ELEMENT_NAMES := {"corte": "corte", "perfurante": "perfuração", "impacto": "impacto",
+	"arcano": "arcano", "fogo": "fogo", "gelo": "gelo", "sagrado": "sagrado"}
+## De que é feito cada bicho.
+const CREATURE_MATERIAL := {
+	Creature.LEBRE: "carne", Creature.JAVALI: "pedra", Creature.ARANHA: "cristal",
+	Creature.BESOURO: "madeira", Creature.SAPO: "carne",
+	Creature.ESQUELETO: "osso", Creature.ESQUELETO_ARQUEIRO: "osso", Creature.MORCEGO: "carne",
+	Creature.GOLEM_PEDRA: "pedra", Creature.SLIME_CRISTAL: "cristal", Creature.PLANTA: "madeira",
+	Creature.ESPIRITO: "espirito", Creature.LOBO_GELO: "gelo", Creature.ELEMENTAL_GELO: "gelo",
+	Creature.DIABRETE: "fogo", Creature.CAO_INFERNAL: "fogo", Creature.CAVALEIRO: "metal",
+	Creature.ESPECTRO: "espirito", Creature.ESCORPIAO: "carne", Creature.URSO: "carne",
+	Creature.CERVO: "carne", Creature.LOBO_NEVE: "carne",
+}
+const MATERIAL_NAMES := {"carne": "carne", "madeira": "madeira", "pedra": "pedra", "cristal": "cristal",
+	"osso": "osso", "gelo": "gelo", "fogo": "fogo", "espirito": "espírito", "metal": "metal"}
+## Multiplicador de dano: DAMAGE_VS[elemento][material] (ausente = 1.0).
+const DAMAGE_VS := {
+	"corte": {"carne": 1.3, "pedra": 0.6, "cristal": 0.7, "osso": 0.8, "espirito": 0.6, "metal": 0.7},
+	"perfurante": {"carne": 1.3, "madeira": 0.8, "pedra": 0.5, "cristal": 0.6, "osso": 0.7, "espirito": 0.5, "metal": 0.8},
+	"impacto": {"pedra": 1.7, "cristal": 1.7, "osso": 1.6, "gelo": 1.3, "metal": 1.4, "espirito": 0.6},
+	"arcano": {"espirito": 1.3},
+	"fogo": {"carne": 1.3, "madeira": 2.0, "pedra": 0.7, "cristal": 0.8, "gelo": 1.8, "fogo": 0.3},
+	"gelo": {"carne": 1.2, "pedra": 0.8, "cristal": 0.8, "gelo": 0.3, "fogo": 2.0},
+	"sagrado": {"pedra": 0.8, "osso": 2.0, "espirito": 2.0, "fogo": 1.3},
+}
+## Bônus extra da própria arma (machado corta madeira muito bem).
+const WEAPON_BONUS := {Item.MACHADO: {"madeira": 1.6}}
+
+
+func weapon_element(item: int) -> String:
+	var e = ITEM_INFO.get(item, {}).get("element", "")
+	if e != "":
+		return e
+	return WEAPON_ELEMENT.get(weapon_base(item), "corte")
+
+
+## Multiplicador do dano desta arma contra este material.
+func damage_vs(item: int, material: String) -> float:
+	if material == "" or not is_weapon(item):
+		return 1.0
+	var m: float = DAMAGE_VS.get(weapon_element(item), {}).get(material, 1.0)
+	m *= float(WEAPON_BONUS.get(weapon_base(item), {}).get(material, 1.0))
+	return m
+
+
+## Contra o que a arma é forte (para a dica do item).
+func strong_against(item: int) -> Array[String]:
+	var out: Array[String] = []
+	for mat in MATERIAL_NAMES:
+		if damage_vs(item, mat) >= 1.5:
+			out.append(MATERIAL_NAMES[mat])
+	return out
+
+
+# =============================================================================
+#  Acampamento: nível, estoque máximo por item e vida
+# =============================================================================
+const CORE_LEVELS := [
+	{"cap": 300, "hp": 400, "cost": {}},
+	{"cap": 800, "hp": 800, "cost": {Item.MADEIRA: 60, Item.PEDRA: 60}},
+	{"cap": 2000, "hp": 1500, "cost": {Item.MADEIRA: 120, Item.PEDRA: 150, Item.MINERIO_FERRO: 100}},
+	{"cap": 5000, "hp": 2500, "cost": {Item.MADEIRA: 200, Item.PEDRA: 250, Item.BARRA_FERRO: 80, Item.BARRA_COBRE: 50}},
+	{"cap": 12000, "hp": 4000, "cost": {Item.PEDRA: 400, Item.BARRA_FERRO: 200, Item.LIGA_VIVA: 20}},
+]
+
+
+func core_level() -> int:
+	return clampi(int(Game.world_state.get("core_level", 1)), 1, CORE_LEVELS.size())
+
+
+## Quanto cabe de CADA item no estoque (criativo: sem limite).
+func core_cap() -> int:
+	return 1 << 30 if Game.creative else int(CORE_LEVELS[core_level() - 1]["cap"])
+
+
+func core_max_hp() -> int:
+	return int(CORE_LEVELS[core_level() - 1]["hp"])

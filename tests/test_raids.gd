@@ -22,6 +22,7 @@ func test_ataque_rouba_estoque(t) -> void:
 	t.check(raiders >= 3, "poucos monstros na leva: %d" % raiders)
 	# Um deles chega ao acampamento: rouba.
 	game.sim.storage[defs.Item.MINERIO_FERRO] = 1000
+	game.world_state["core_hp"] = 0.0 # vida do acampamento já acabou: rouba
 	var core := Vector2(game.CORE_ORIGIN) + Vector2(2, 2)
 	for c in t.root.get_tree().get_nodes_in_group("creatures"):
 		if c.raid:

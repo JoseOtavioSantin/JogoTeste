@@ -25,7 +25,8 @@ const EQUIP_BASE := 100
 
 var peer_id: int = 1 ## id de rede (1 = host)
 var display_name := "Explorador"
-var color := Color("e0b050") ## cor do boneco (placeholder)
+var color := Color("e0b050") ## cor da roupa (CharacterSheet.OUTFIT_COLORS; a 1ª = original)
+var sex := "m" ## "m" explorador, "f" exploradora
 
 ## Posição na grade (contínua, em tiles). É a "verdade" da posição;
 ## a posição na tela sai de Game.grid_to_world(grid_pos).
@@ -285,12 +286,13 @@ func give_starter_kit() -> void:
 	_set_slot(1, Defs.Item.ARCO, 1)
 	_set_slot(2, Defs.Item.CAJADO, 1)
 	_set_slot(3, Defs.Item.MACHADO, 1)
+	_set_slot(4, Defs.Item.PICARETA_1, 1)
 	inventory_changed.emit()
 
 
 # --- Save ----------------------------------------------------------------------
 ## Campos salvos como estão (o resto tem tratamento próprio em save_data).
-const SAVE_PROPS := ["display_name", "color", "grid_pos", "height_level", "max_hp", "hp",
+const SAVE_PROPS := ["display_name", "color", "sex", "grid_pos", "height_level", "max_hp", "hp",
 	"max_mana", "mana", "level", "xp", "slot_item", "slot_count", "selected_slot",
 	"home_tile", "dungeon_id", "dungeon_return"]
 
@@ -320,6 +322,13 @@ func load_data(d: Dictionary) -> void:
 	if slot_item.size() < INV_SIZE: # save antigo com menos slots
 		slot_item.resize(INV_SIZE)
 		slot_count.resize(INV_SIZE)
+	# Save de antes das picaretas: ganha uma de pedra.
+	var has_pick := false
+	for it in slot_item:
+		if Defs.pick_tier(it) > 0:
+			has_pick = true
+	if not has_pick:
+		add_item(Defs.Item.PICARETA_1)
 	placed = true
 	recompute_stats()
 	inventory_changed.emit()

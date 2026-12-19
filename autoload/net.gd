@@ -31,6 +31,8 @@ var _pos_t := 0.0
 var _sync_t := 0.0
 var _joining := false
 var my_name := "Explorador" ## nome ao entrar no jogo de outra pessoa
+var my_sex := "m"
+var my_color := Color("e0b050")
 
 
 func is_client() -> bool:
@@ -159,6 +161,8 @@ func _rx_world(data: PackedByteArray, size: int) -> void:
 	SaveGame.apply_snapshot(int(d["seed"]), float(d["play_time"]), d["body"])
 	Game.local_peer_id = int(d["you"])
 	Game.local_player().display_name = my_name
+	Game.local_player().sex = my_sex
+	Game.local_player().color = my_color
 	Game.save_slot = -1 # o mundo é do host: o cliente não salva
 	_joining = false
 	status_changed.emit("")
@@ -231,7 +235,8 @@ func _process(delta: float) -> void:
 	if _pos_t <= 0.0:
 		_pos_t = POS_RATE
 		var data := {"p": me.grid_pos, "h": me.height_level, "d": me.dungeon_id, "hp": me.hp, "mhp": me.max_hp,
-			"lv": me.level, "n": me.display_name, "f": Game.get_meta("local_facing", Vector2.DOWN), "m": Game.get_meta("local_moving", false)}
+			"lv": me.level, "n": me.display_name, "f": Game.get_meta("local_facing", Vector2.DOWN), "m": Game.get_meta("local_moving", false),
+			"sx": me.sex, "c": me.color}
 		if is_host:
 			for p in multiplayer.get_peers():
 				_rx_pos.rpc_id(p, 1, data)
@@ -265,6 +270,8 @@ func _rx_pos(peer_id: int, data: Dictionary) -> void:
 	st.max_hp = data["mhp"]
 	st.level = data["lv"]
 	st.display_name = data["n"]
+	st.sex = str(data.get("sx", "m"))
+	st.color = data.get("c", st.color)
 	remote_moved.emit(peer_id, data)
 
 

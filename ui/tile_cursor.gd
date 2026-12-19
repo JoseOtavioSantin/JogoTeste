@@ -20,6 +20,8 @@ func _draw() -> void:
 	# Em tile de montanha, o destaque fica no topo do bloco.
 	var lvl := maxi(Game.chunks.get_walk_level(tile), 0)
 	_diamond_outline(Game.tile_to_world(tile) - Vector2(0, lvl * Defs.LEVEL_HEIGHT), col)
+	if player.work_hint != "" and not player.is_mining:
+		UiStyle.draw_text(self, Game.tile_to_world(tile) + Vector2(0, -14 - lvl * Defs.LEVEL_HEIGHT), player.work_hint, 9, Color("ffd08a"), true)
 	if player.is_mining:
 		var c := Game.tile_to_world(player.mining_tile)
 		var r := Rect2(c + Vector2(-10, -16), Vector2(20, 3))

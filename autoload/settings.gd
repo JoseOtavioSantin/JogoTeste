@@ -18,6 +18,8 @@ const DEFAULTS := {
 	"modo_leve": false, ## PCs fracos: sem luzes dinâmicas nem partículas
 	"nome_rede": "Explorador", ## nome ao entrar no jogo de um amigo
 	"ultimo_ip": "",
+	"sexo": "m",
+	"cor_roupa": 0,
 }
 
 static var values := DEFAULTS.duplicate()

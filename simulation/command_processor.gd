@@ -19,6 +19,10 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 	match cmd.get("t", ""):
 		Commands.MINE:
 			return _mine(cmd, peer_id)
+		Commands.HARVEST:
+			return _harvest(cmd, peer_id)
+		Commands.UPGRADE_CORE:
+			return _upgrade_core(cmd, peer_id)
 		Commands.MOVE_SLOT:
 			return _move_slot(cmd, peer_id)
 		Commands.BUILD:
@@ -68,13 +72,16 @@ func _mine(cmd: Dictionary, peer_id: int) -> bool:
 	var ore := Game.chunks.get_ore(tile)
 	if ore <= Defs.Ore.NONE:
 		return false
+	var work := work_target(tile, _held(cmd, player))
+	if work.get("kind", "") != "ore" or not work["ok"]:
+		return false
 	var info: Dictionary = Defs.ORE_INFO[ore]
 	# Mochila cheia: não minera (o minério continua na jazida).
 	if not player.can_add(info["item"]):
 		return false
 	# Respeitou o tempo de mineração?
 	var now := Time.get_ticks_msec()
-	var min_ms := int(info["hardness"] * 1000.0 * MINE_TIME_TOLERANCE)
+	var min_ms := int(float(work["time"]) * 1000.0 * MINE_TIME_TOLERANCE)
 	if now - _last_mine_ms.get(peer_id, -100000) < min_ms:
 		return false
 	_last_mine_ms[peer_id] = now
@@ -216,13 +223,25 @@ func _deposit(_cmd: Dictionary, peer_id: int) -> bool:
 	var moved := {}
 	for i in PlayerState.INV_SIZE:
 		var it := player.slot_item[i]
-		if it != Defs.Item.NONE:
+		# Armas, ferramentas e armaduras (não empilham) ficam com o jogador.
+		if it != Defs.Item.NONE and Defs.item_stack(it) > 1:
 			moved[it] = moved.get(it, 0) + player.slot_count[i]
 	if moved.is_empty():
 		return false
-	for it in moved:
-		player.remove_item(it, moved[it])
-		Game.sim.store(it, moved[it])
+	var full := false
+	for it in moved.keys():
+		var fit := Game.sim.store(it, moved[it])
+		if fit < moved[it]:
+			full = true
+		if fit > 0:
+			player.remove_item(it, fit)
+			moved[it] = fit
+		else:
+			moved.erase(it)
+	if full and peer_id == Game.local_peer_id:
+		Game.notify("Estoque do acampamento cheio! Melhore o acampamento (tecla T).", Color("ffb05a"))
+	if moved.is_empty():
+		return false
 	player.items_deposited.emit(moved)
 	return true
 
@@ -487,4 +506,80 @@ func _teleport(cmd: Dictionary, peer_id: int) -> bool:
 		return false
 	player.grid_pos = b.grid_center() + Vector2(1.6, 1.6)
 	player.height_level = 0
+	return true
+
+
+# --- Coleta (árvores, rochas) e ferramentas -----------------------------------
+
+const PICK_NAMES := {1: "uma picareta", 2: "uma picareta de ferro", 3: "uma picareta de aço", 4: "uma picareta viva"}
+
+
+## Item que o jogador diz ter na mão (confere se ele tem mesmo).
+static func _held(cmd: Dictionary, player: PlayerState) -> int:
+	var held := int(cmd.get("held", player.slot_item[player.selected_slot]))
+	# A mochila dos amigos fica no PC deles (o host não a conhece): confia neles.
+	if player == Game.local_player() and held != Defs.Item.NONE and player.count_of(held) <= 0:
+		return Defs.Item.NONE
+	return held
+
+
+## O que dá para fazer neste tile com o item na mão:
+##   {} = nada; {"kind": "ore"/"feature", "ok": bool, "time": s, "why": texto}
+static func work_target(tile: Vector2i, held: int) -> Dictionary:
+	if Game.chunks == null:
+		return {}
+	var tier := Defs.pick_tier(held)
+	var speed: float = float(Defs.ITEM_INFO[held].get("speed", 1.0)) if tier > 0 else 1.0
+	var ore := Game.chunks.get_ore(tile)
+	if ore > Defs.Ore.NONE:
+		var oi: Dictionary = Defs.ORE_INFO[ore]
+		var need := int(oi.get("tier", 1))
+		if tier < need and not Game.creative:
+			return {"kind": "ore", "ok": false, "why": "Precisa de %s na mão" % PICK_NAMES.get(need, "uma picareta melhor")}
+		return {"kind": "ore", "ok": true, "time": float(oi["hardness"]) / speed}
+	var f := Game.chunks.get_feature(tile)
+	if Defs.HARVEST.has(f) and Game.chunks.get_biome(tile) != Defs.Biome.MASMORRA:
+		var h: Dictionary = Defs.HARVEST[f]
+		if not Defs.tool_ok(held, h["tool"]) and not Game.creative:
+			return {"kind": "feature", "ok": false, "why": "Precisa de %s na mão" % ("um machado" if h["tool"] == "machado" else "uma picareta")}
+		var sp := speed if h["tool"] == "picareta" else 1.0
+		return {"kind": "feature", "ok": true, "time": float(h["time"]) / sp}
+	return {}
+
+
+func _harvest(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var tile: Vector2i = cmd.get("tile", Vector2i.ZERO)
+	if player == null or Game.chunks == null:
+		return false
+	if player.grid_pos.distance_to(Vector2(tile)) > MINE_REACH + 0.5:
+		return false
+	var work := work_target(tile, _held(cmd, player))
+	if work.get("kind", "") != "feature" or not work["ok"]:
+		return false
+	var h: Dictionary = Defs.HARVEST[Game.chunks.get_feature(tile)]
+	if not player.can_add(h["item"]):
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_mine_ms.get(peer_id, -100000) < int(float(work["time"]) * 1000.0 * MINE_TIME_TOLERANCE):
+		return false
+	_last_mine_ms[peer_id] = now
+	player.add_item(h["item"], int(h["n"]))
+	Game.set_tile_change(tile, Game.chunks.get_ground(tile), Game.chunks.get_ore(tile), Defs.Feature.NONE)
+	return true
+
+
+## Melhora o acampamento: gasta do estoque, sobe o nível (mais estoque e vida).
+func _upgrade_core(_cmd: Dictionary, _peer_id: int) -> bool:
+	if Game.sim == null:
+		return false
+	var lvl := Defs.core_level()
+	if lvl >= Defs.CORE_LEVELS.size():
+		return false
+	var cost: Dictionary = Defs.CORE_LEVELS[lvl]["cost"]
+	if not Game.sim.take_items(cost):
+		return false
+	Game.world_state["core_level"] = lvl + 1
+	Game.world_state["core_hp"] = Defs.core_max_hp()
+	Game.sim.storage_changed.emit()
 	return true

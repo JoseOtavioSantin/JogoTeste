@@ -289,6 +289,14 @@ class TallView extends Node2D:
 			BuildingRenderer.draw_core(self, Vector2.ZERO, BuildingRenderer.sim_time(Game.sim))
 		else:
 			BuildingRenderer.draw_machine(self, b.type, Vector2.ZERO, b.rot, BuildingRenderer.sim_time(Game.sim), Color.WHITE, b)
+		if b is Core:
+			# Vida do acampamento (os saqueadores batem nela antes de roubar).
+			var mx := Defs.core_max_hp()
+			var hp := float(Game.world_state.get("core_hp", mx))
+			if hp < mx:
+				var r := Rect2(Vector2(-22, -58), Vector2(44, 5))
+				draw_rect(r.grow(1), Color(0, 0, 0, 0.7))
+				draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(hp / mx, 0.0, 1.0), r.size.y)), Color("e05a4a") if hp < mx * 0.3 else Color("6ad06a"))
 
 
 ## Elipse "deitada" (raio r na horizontal, r/2 na vertical), cheia.

@@ -40,6 +40,7 @@ func _ready() -> void:
 	_button("Continuar", func() -> void: set_open(false))
 	_button("Salvar", _save)
 	_button("Opções", _show_options)
+	_button("Aparência do personagem", _toggle_look)
 	_button("Abrir para a rede (multijogador)", func() -> void:
 		if Net.is_client():
 			_status.text = "Você está no mundo de outra pessoa."
@@ -126,3 +127,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			set_open(false)
 		get_viewport().set_input_as_handled()
+
+
+var _look: CharacterPicker = null
+
+
+## Mostra/esconde a troca de aparência (sexo e cor da roupa) dentro da pausa.
+func _toggle_look() -> void:
+	if _look:
+		_look.queue_free()
+		_look = null
+		return
+	var me := Game.local_player()
+	if me == null:
+		return
+	_look = CharacterPicker.new(me.sex, me.color)
+	_look.changed.connect(func(sex: String, col: Color) -> void:
+		me.sex = sex
+		me.color = col)
+	_box.add_child(_look)
+	_box.move_child(_look, 4) # logo depois do botão

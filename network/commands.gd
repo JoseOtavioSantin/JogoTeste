@@ -10,8 +10,16 @@ extends RefCounted
 const MINE := "mine" ## tirar 1 item de uma jazida (mineração manual)
 
 
-static func mine(tile: Vector2i) -> Dictionary:
-	return {"t": MINE, "tile": tile}
+static func mine(tile: Vector2i, held := 0) -> Dictionary:
+	return {"t": MINE, "tile": tile, "held": held}
+
+const HARVEST := "harvest" ## quebrar árvore/rocha (dá madeira/pedra)
+static func harvest(tile: Vector2i, held := 0) -> Dictionary:
+	return {"t": HARVEST, "tile": tile, "held": held}
+
+const UPGRADE_CORE := "upgrade_core" ## melhorar o acampamento (mais estoque e vida)
+static func upgrade_core() -> Dictionary:
+	return {"t": UPGRADE_CORE}
 
 const MOVE_SLOT := "move_slot" ## arrastar item de um slot do inventário para outro
 

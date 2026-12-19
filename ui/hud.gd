@@ -262,6 +262,11 @@ func _refresh_storage() -> void:
 		_storage_row.add_child(icon)
 		var l := Label.new()
 		l.text = str(n)
+		if not Game.creative and n >= Defs.core_cap():
+			l.text += " (cheio)"
+			l.add_theme_color_override("font_color", Color("ff9a5a"))
+		l.tooltip_text = "%s: %d de %d (melhore o acampamento na pesquisa, tecla T)" % [Defs.item_name(item), n, Defs.core_cap()]
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
 		_storage_row.add_child(l)
 
 
@@ -274,7 +279,7 @@ func _near_core_with_items() -> bool:
 	if state.grid_pos.distance_to(core.grid_center()) > reach:
 		return false
 	for i in PlayerState.INV_SIZE:
-		if state.slot_item[i] != Defs.Item.NONE:
+		if state.slot_item[i] != Defs.Item.NONE and Defs.item_stack(state.slot_item[i]) > 1:
 			return true
 	return false
 

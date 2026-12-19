@@ -18,7 +18,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 |---|---|
 | **W A S D** / setas | Andar |
 | **Espaço** | Rolamento (esquiva, fica invulnerável por um instante) |
-| **Clique esquerdo** | Atacar com a arma da mão, ou minerar uma jazida ao alcance |
+| **Clique esquerdo** | Atacar com a arma da mão; com a **picareta** na mão, minerar jazidas e quebrar rochas; com o **machado**, cortar árvores |
 | **Clique direito** / **Q** | Especial da arma |
 | **1 a 8** | Escolher o slot da barra rápida |
 | **F** | Usar o item da mão (poção, saco de dormir) |
@@ -47,8 +47,9 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 
 ## Menus, save e multijogador
 
-- **Menu inicial:** continuar, novo jogo (nome, seed, modo criativo), carregar, entrar no jogo de um amigo, opções.
+- **Menu inicial:** continuar, novo jogo (nome, explorador ou exploradora, cor da roupa, seed, modo criativo), carregar, entrar no jogo de um amigo, opções.
 - **Save:** 3 espaços. Salva sozinho a cada 5 minutos e ao fechar a janela.
+- **Aparência:** dá para trocar personagem e cor da roupa a qualquer hora em **Esc → Aparência do personagem**.
 - **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Os bichos, chefes e itens no chão também: o host controla e todos veem os mesmos.
 
 ---
@@ -76,7 +77,26 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 
 ## Acampamento e automação
 
-- **Acampamento (5x5):** guarda os recursos de todos e recebe o que as esteiras trazem. **E** perto dele guarda os itens da mochila.
+- **Acampamento (5x5):** guarda os recursos de todos e recebe o que as esteiras trazem. **E** perto dele guarda os materiais da mochila (armas, ferramentas e armaduras ficam com você).
+- **Nível do acampamento** (melhore na tela de pesquisa, **T**): cada item tem um limite no estoque e o acampamento tem vida. Cheio, as esteiras esperam.
+
+| Nível | Estoque por item | Vida | Custo |
+|---|---|---|---|
+| 1 | 300 | 400 | — |
+| 2 | 800 | 800 | 60 madeira, 60 pedra |
+| 3 | 2000 | 1500 | 120 madeira, 150 pedra, 100 ferro |
+| 4 | 5000 | 2500 | 200 madeira, 250 pedra, 80 barras de ferro, 50 barras de cobre |
+| 5 | 12000 | 4000 | 400 pedra, 200 barras de ferro, 20 ligas vivas |
+
+- **Coleta:** com o **machado** na mão, segure o clique numa árvore, toco ou cacto (dá **madeira**). Com a **picareta**, quebre rochas, estalagmites e ruínas (dá **pedra**). Arbustos, juncos, pedrinhas e ossadas saem com qualquer coisa na mão.
+- **Picaretas:** sem picareta não se minera. Cada minério pede um nível:
+
+| Picareta | Minera | Rapidez | Receita (bancada) |
+|---|---|---|---|
+| De pedra (começo) | ferro, cobre, carvão | 1x | 5 madeira, 8 pedra |
+| De ferro | + cristal pulsante | 1,3x | 8 madeira, 20 minério de ferro |
+| De aço | + metal vivo | 1,7x | 10 madeira, 15 barras de ferro (fundição) |
+| Viva | tudo | 2,4x | 10 barras de ferro, 6 ligas vivas (vida) |
 - **Construções** (algumas precisam de pesquisa, tecla **T**):
 
 | Construção | O que faz |
@@ -96,7 +116,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | Cama / saco de dormir | **F** muda o lugar onde você renasce |
 
 - **Pesquisa (T):** fundição, logística, automação, energia, defesa, aço e vida. Cada uma custa recursos do estoque.
-- **Despertar:** quanto mais máquinas, mais rápido a barra enche (e mais rápido à noite). Em 100%, uma **onda de bichos** ataca o acampamento; quem chega rouba parte do estoque. Torretas ajudam.
+- **Despertar:** quanto mais máquinas, mais rápido a barra enche (e mais rápido à noite). Em 100%, uma **onda de bichos** ataca o acampamento: cada um que chega tira vida dele, e só depois que a vida acaba eles roubam parte do estoque. A vida volta devagar quando a onda acaba. Torretas ajudam.
 
 ---
 
@@ -112,6 +132,18 @@ Mire com o mouse e ataque. Cada arma tem um ataque e um especial:
 | **Machado** | golpe pesado e lento, empurra forte | **Pancada no chão:** atordoa em volta |
 
 - Armas e armaduras melhores saem da bancada, dos baús e dos chefes.
+- **Elementos:** cada arma tem um tipo de dano e cada bicho é feito de algo (carne, madeira, pedra, cristal, osso, gelo, fogo, espírito, metal). Dano forte aparece **laranja com "!"**, fraco aparece cinza. A dica do item mostra contra o que ele é forte.
+
+| Tipo | Forte contra | Fraco contra |
+|---|---|---|
+| Corte (espada, adagas, machado) | carne (machado: madeira) | pedra, cristal, espírito |
+| Perfuração (arco, besta, lança) | carne | pedra, espírito |
+| Impacto (clava, martelo) | pedra, cristal, osso, metal | espírito |
+| Fogo (cajado de fogo, arco flamejante) | madeira (Ent), gelo (Yeti), carne; **queima** | fogo |
+| Gelo (cajado e lança de gelo) | fogo (diabretes, Demônio da Forja); **deixa lento** | gelo |
+| Sagrado (espada sagrada) | osso e espírito (esqueletos, espectros, Lich) | — |
+
+- **Armas fabricáveis** (bancada): espada, arco, cajado e machado (para refazer), clava de pedra, martelo de guerra, cajado de fogo, cajado de gelo, arco flamejante, lança de gelo e espada sagrada.
 - **Nível:** cada nível dá mais vida, mana e dano.
 - **Morte:** tudo o que você carrega cai numa **sacola** onde você morreu (aparece no mapa); o equipamento vestido fica. Você renasce na cama ou no acampamento.
 

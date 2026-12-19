@@ -30,6 +30,12 @@ var hp := 1
 var players: Array[PlayerState] = []
 
 var info: Dictionary
+## De que é feito (carne, madeira, osso...): define as armas fortes contra ele.
+var body_type := ""
+## Altura em que pisa (0 = chão; sobe 1 nível por vez, como o jogador).
+var height_level := 0
+var _height_visual := 0.0
+var _draw_off := Vector2.ZERO ## deslocamento do desenho (em cima de morro)
 var _state := State.PARADO
 var _timer := 0.0
 var _target := Vector2.ZERO
@@ -62,6 +68,7 @@ var _poison_dps := 0.0
 var _poison_t := 0.0
 var _poison_acc := 0.0
 var _poison_by: PlayerState
+var _dot_hit := false ## golpe do veneno/queimadura (sem bônus de elemento)
 ## Quem morreu chama isto (o spawner das masmorras anota para não renascer logo).
 var on_death: Callable
 ## Ataque à base: anda até raid_target (o acampamento) e rouba do estoque.
@@ -77,6 +84,7 @@ var _idle_acc := 0.0
 func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
 	type = p_type
 	info = Defs.CREATURE_INFO[type]
+	body_type = Defs.CREATURE_MATERIAL.get(type, "")
 	grid_pos = Vector2(tile)
 	home = grid_pos
 	level = p_level
@@ -105,15 +113,29 @@ func is_dead() -> bool:
 func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> void:
 	if _dead:
 		return
-	if attacker:
+	var eff := 1.0 # arma forte/fraca contra o material do bicho
+	if attacker and not _dot_hit:
+		eff = Defs.damage_vs(attacker.slot_item[attacker.selected_slot], body_type)
+		dmg = maxi(1, int(round(dmg * attacker.damage_mult() * eff)))
+		# Efeito do elemento: fogo queima (dano por segundo), gelo deixa lento.
+		match Defs.weapon_element(attacker.slot_item[attacker.selected_slot]):
+			"fogo":
+				if body_type != "fogo":
+					poison(maxf(2.0, dmg * 0.15), 3.0, attacker)
+			"gelo":
+				if body_type != "gelo":
+					slow(1.5)
+	elif attacker:
 		dmg = maxi(1, int(round(dmg * attacker.damage_mult())))
+	var num_col := Color("ffb040") if eff >= 1.5 else (Color("9a9a9a") if eff <= 0.75 else Color("fff2d8"))
+	var num_txt := str(dmg) + ("!" if eff >= 1.5 else "")
 	if puppet: # cliente: mostra o golpe e manda para o host aplicar
 		_flash = 1.0
 		_show_hp = 3.0
 		Sfx.play_at("hit", position)
 		CombatFx.puff(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5), Color(1.0, 0.9, 0.6), 6, 60.0, false)
 		if Settings.get_value("numeros_dano"):
-			CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, Color("fff2d8"), 0, 0, 0, str(dmg))
+			CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, num_col, 0, 0, 0, num_txt)
 		Net.send_hit(net_id, dmg, from, knock)
 		return
 	hp -= dmg
@@ -125,7 +147,7 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 	if away.length_squared() > 0.0001:
 		_knock += away.normalized() * knock
 	if Settings.get_value("numeros_dano"):
-		CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, Color("fff2d8"), 0, 0, 0, str(dmg))
+		CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, num_col, 0, 0, 0, num_txt)
 	if hp <= 0:
 		_dead = true
 		hp = 0
@@ -178,7 +200,9 @@ func _physics_process(delta: float) -> void:
 		if _poison_acc >= 1.0:
 			var d := int(_poison_acc)
 			_poison_acc -= d
+			_dot_hit = true
 			take_hit(d, grid_pos, 0.0, _poison_by)
+			_dot_hit = false
 	if _dead:
 		_death_t += delta
 		modulate.a = maxf(1.0 - _death_t / 0.5, 0.0) * _fade
@@ -282,7 +306,7 @@ func _physics_process(delta: float) -> void:
 			_timer = _rng.randf_range(0.5, 2.0)
 		_face_grid(dir)
 		_walk_time += delta
-	position = Game.grid_to_world(grid_pos)
+	_place(delta)
 
 	var seen := Game.chunks.reveal_all or Game.is_revealed(Vector2i(grid_pos.round()))
 	_fade = move_toward(_fade, 1.0 if seen else 0.0, delta * 3.0)
@@ -340,10 +364,16 @@ func _is_free(p: Vector2) -> bool:
 ## Só pisa no chão (nível 0) do tipo certo. Fugindo/caçando aceita qualquer
 ## chão plano do bioma, para não travar na borda do seu tipo de chão.
 func _can_stand(t: Vector2i) -> bool:
-	if Game.chunks.get_walk_level(t) != 0:
+	var lvl := Game.chunks.get_walk_level(t)
+	if lvl < 0 or absi(lvl - height_level) > 1:
+		return false
+	# Passeando, fica no chão; caçando ou fugindo, sobe morros (1 nível por vez).
+	if lvl > 0 and (_state == State.PARADO or _state == State.ANDANDO) and not raid:
 		return false
 	if Game.chunks.get_biome(t) != info["biome"]:
 		return false
+	if lvl > 0:
+		return true
 	if _state == State.PARADO or _state == State.ANDANDO:
 		return info["grounds"].has(Game.chunks.get_ground(t))
 	return true
@@ -361,10 +391,11 @@ func _sprite_row() -> int:
 
 func _draw() -> void:
 	var h: float = info["height"]
+	draw_set_transform(_draw_off)
 	_ellipse(Vector2.ZERO, h * 0.38, h * 0.13, Color(0, 0, 0, 0.3))
 	# Bote: dá um pulinho na direção do alvo.
 	var lunge := _facing.normalized() * 4.0 * sin(_lunge * PI)
-	draw_set_transform(lunge)
+	draw_set_transform(_draw_off + lunge)
 	var tint := Color.WHITE
 	if _slow_t > 0.0:
 		tint = Color(0.6, 0.85, 1.25)
@@ -381,7 +412,7 @@ func _draw() -> void:
 			_draw_monster(h, tint)
 		else:
 			_draw_placeholder(h)
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform(_draw_off)
 	# Atordoado: estrelinhas girando em cima da cabeça.
 	if _stun_t > 0.0:
 		var t := Time.get_ticks_msec() * 0.006
@@ -613,7 +644,7 @@ func _draw_monster(h: float, tint: Color) -> void:
 			draw_circle(c + Vector2(side * 1.5 + 2, -1), 1.3, ec)
 		"wolf":
 			var ws: float = info["height"] / 20.0
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2(ws, ws))
+			draw_set_transform(_draw_off, 0.0, Vector2(ws, ws))
 			var c := Vector2(0, -9)
 			for k in 4:
 				var lx := -6.0 + k * 4.0
@@ -635,7 +666,7 @@ func _draw_monster(h: float, tint: Color) -> void:
 					var base := head + Vector2(s * 1.5, -2.5)
 					draw_line(base, base + Vector2(s * 2.5, -5), Color("d8c8a0"), 1.0)
 					draw_line(base + Vector2(s * 1.2, -2.5), base + Vector2(s * 4, -3.5), Color("d8c8a0"), 1.0)
-			draw_set_transform(Vector2.ZERO)
+			draw_set_transform(_draw_off)
 		"scorpion":
 			var c := Vector2(0, -5)
 			for k in 3:
@@ -688,6 +719,19 @@ func hit_radius() -> float:
 
 ## Chegou ao acampamento: rouba um pouco do que tem mais e some.
 func _raid_steal() -> void:
+	# Primeiro bate no acampamento; só rouba quando a vida dele acabou.
+	if not Game.creative:
+		var mx := Defs.core_max_hp()
+		var chp := float(Game.world_state.get("core_hp", mx))
+		if chp >= 1.0:
+			var dmg := float(info.get("damage", 10)) * 4.0 + level * 6.0
+			Game.world_state["core_hp"] = maxf(chp - dmg, 0.0)
+			Game.notify("%s atacou o acampamento! (vida %d/%d)" % [info["name"], int(maxf(chp - dmg, 0.0)), mx], Color("ffb05a"))
+			CombatFx.spawn(get_parent(), position, CombatFx.Kind.RING, Color("ffb05a"), 18.0)
+			_dead = true
+			remove_from_group("creatures")
+			queue_free()
+			return
 	var best := -1
 	var best_n := 0
 	for item in Game.sim.storage:
@@ -744,7 +788,7 @@ func _puppet_step(delta: float) -> void:
 		grid_pos += to * minf(1.0, delta * 12.0)
 	if _moving:
 		_walk_time += delta
-	position = Game.grid_to_world(grid_pos)
+	_place(delta)
 	var seen := Game.chunks.reveal_all or Game.is_revealed(Vector2i(grid_pos.round()))
 	_fade = move_toward(_fade, 1.0 if seen else 0.0, delta * 3.0)
 	visible = _fade > 0.0
@@ -757,3 +801,19 @@ func _offscreen() -> bool:
 	var p := get_global_transform_with_canvas().origin
 	var r := get_viewport_rect().grow(160.0)
 	return not r.has_point(p)
+
+
+## Põe o Node na posição (Y-sort) e calcula a altura do desenho: em cima de
+## um morro, ordena logo depois do bloco onde pisa (igual ao jogador).
+func _place(delta: float) -> void:
+	var center := Vector2i(floori(grid_pos.x + 0.5), floori(grid_pos.y + 0.5))
+	var lvl := Game.chunks.get_walk_level(center) if Game.chunks else 0
+	if lvl >= 0:
+		height_level = lvl
+	_height_visual = move_toward(_height_visual, height_level, 6.0 * delta)
+	var ground_pos := Game.grid_to_world(grid_pos)
+	var sort_pos := ground_pos
+	if height_level > 0 or _height_visual > 0.01:
+		sort_pos.y = Game.tile_to_world(center).y + Defs.TILE_H * 0.5 - 0.1
+	position = sort_pos
+	_draw_off = ground_pos - sort_pos + Vector2(0, -_height_visual * Defs.LEVEL_HEIGHT)

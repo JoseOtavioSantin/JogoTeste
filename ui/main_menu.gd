@@ -65,7 +65,7 @@ func _build_main() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_main_box.add_child(title)
 	var sub := Label.new()
-	sub.text = "minere · construa · explore · enfrente as masmorras  —  atualizado!"
+	sub.text = "minere · construa · explore · enfrente as masmorras"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", UiStyle.TEXT)
 	_main_box.add_child(sub)
@@ -191,6 +191,8 @@ func _show_new_game(slot: int) -> void:
 	name_e.text = "Explorador"
 	name_e.max_length = 16
 	box.add_child(name_e)
+	var picker := CharacterPicker.new()
+	box.add_child(picker)
 	var seed_l := Label.new()
 	seed_l.text = "Seed do mundo (vazio = sorteada)"
 	box.add_child(seed_l)
@@ -213,6 +215,8 @@ func _show_new_game(slot: int) -> void:
 		Game.creative = creative.button_pressed
 		var p := Game.get_or_create_player(Game.local_peer_id)
 		p.display_name = name_e.text.strip_edges() if name_e.text.strip_edges() != "" else "Explorador"
+		p.sex = picker.sex
+		p.color = picker.color()
 		Game.save_slot = slot
 		SaveGame.save(slot)
 		_enter_game())
@@ -290,6 +294,8 @@ func _show_join() -> void:
 	name_e.text = str(Settings.get_value("nome_rede"))
 	name_e.max_length = 16
 	box.add_child(name_e)
+	var picker := CharacterPicker.new()
+	box.add_child(picker)
 	var ip_e := LineEdit.new()
 	ip_e.placeholder_text = "IP, ex.: 192.168.0.10"
 	ip_e.text = str(Settings.get_value("ultimo_ip"))
@@ -314,6 +320,8 @@ func _show_join() -> void:
 		Settings.set_value("nome_rede", name_e.text.strip_edges())
 		Settings.set_value("ultimo_ip", ip)
 		Net.my_name = name_e.text.strip_edges() if name_e.text.strip_edges() != "" else "Explorador"
+		Net.my_sex = picker.sex
+		Net.my_color = picker.color()
 		var err := Net.join(ip)
 		if err != "":
 			status.text = err)
@@ -346,14 +354,20 @@ func _add_update_button() -> void:
 		Sfx.play("ui")
 		upd.disabled = true
 		Updater.update())
-	Updater.progress.connect(func(t: String) -> void:
+	var on_progress := func(t: String) -> void:
 		if is_instance_valid(status):
 			status.visible = true
 			status.text = t
 			if not Updater.busy:
-				upd.disabled = false)
-	Updater.checked.connect(func(_v: int) -> void:
+				upd.disabled = false
+	var on_checked := func(_v: int) -> void:
 		if is_instance_valid(upd) and Updater.has_update():
 			upd.text = "⬇  Atualizar (versão %d → %d)" % [Updater.local_version, Updater.remote_version]
-			upd.visible = true)
+			upd.visible = true
+	Updater.progress.connect(on_progress)
+	Updater.checked.connect(on_checked)
+	# O menu some ao entrar no jogo: desliga os avisos (senão chamam algo já apagado).
+	tree_exiting.connect(func() -> void:
+		Updater.progress.disconnect(on_progress)
+		Updater.checked.disconnect(on_checked))
 	Updater.check()

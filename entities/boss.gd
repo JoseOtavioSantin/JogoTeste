@@ -56,6 +56,8 @@ func setup_boss(d: Dictionary, theme: Dictionary, tile: Vector2i) -> void:
 	boss_name = theme["boss_name"]
 	sprite = theme["boss"]
 	data = BOSSES.get(sprite, BOSSES["rei_esqueleto"])
+	body_type = {"rei_esqueleto": "osso", "golem_cristal": "cristal", "ent_anciao": "madeira", "yeti": "gelo",
+		"demonio_forja": "fogo", "lich": "espirito"}.get(sprite, "")
 	level = int(d["level"])
 	# Masmorras além do nível do tema (castelos bem longe): chefe mais forte.
 	var extra := maxf(0.0, level - (int(d["theme"]) + 1))

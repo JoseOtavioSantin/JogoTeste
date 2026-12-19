@@ -17,6 +17,7 @@ var root: Node2D ## onde os monstros entram (Y-sort)
 var state: PlayerState
 var _machines_t := 0.0
 var _machines := 0
+var _raid_alive := false ## há saqueadores vivos (o acampamento não se recupera)
 var _warned := false
 var _rng := RandomNumberGenerator.new()
 
@@ -36,10 +37,20 @@ func raids_done() -> int:
 func _process(delta: float) -> void:
 	if Game.sim == null or get_tree().paused or Net.is_client():
 		return
+	# O acampamento se recupera devagar (2% da vida por segundo).
+	var cmx := Defs.core_max_hp()
+	var chp := float(Game.world_state.get("core_hp", cmx))
+	if chp < cmx and not _raid_alive:
+		Game.world_state["core_hp"] = minf(chp + cmx * 0.02 * delta, cmx)
 	_machines_t -= delta
 	if _machines_t <= 0.0:
 		_machines_t = 2.0
 		_machines = 0
+		_raid_alive = false
+		for c in get_tree().get_nodes_in_group("creatures"):
+			if c.raid:
+				_raid_alive = true
+				break
 		for b in Game.sim.buildings.values():
 			if not (b is Conveyor or b is Core):
 				_machines += 1

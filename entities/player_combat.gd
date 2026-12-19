@@ -499,7 +499,7 @@ func attack_sheet() -> CharacterSheet:
 		return null
 	if _anim >= 1.0 and not _charging and not is_dashing():
 		return null
-	return CharacterSheet.get_anim(ATTACK_ANIM[w])
+	return CharacterSheet.get_anim(ATTACK_ANIM[w], player.state.sex)
 
 
 ## Quadro (coluna) da animação: 0 preparo, 1 golpe, 2 continuação, 3 volta.
@@ -538,7 +538,7 @@ func hold_sheet(moving: bool) -> CharacterSheet:
 		if ResourceLoader.exists(path + ".png"):
 			return CharacterSheet.get_cached(path)
 		# Sem arte de andar: usa a pose parada (o Player faz um balanço de passo).
-	return CharacterSheet.get_anim(ATTACK_ANIM[w])
+	return CharacterSheet.get_anim(ATTACK_ANIM[w], player.state.sex)
 
 
 func hold_col() -> int:

@@ -87,6 +87,8 @@ static func item_icon(item: int) -> Texture2D:
 		return null
 	if not _icons.has(item):
 		var art := _art_icon(item)
+		if art and Defs.ITEM_INFO[item].has("element"):
+			_tint_art(art, Defs.ITEM_INFO[item]["color"])
 		_icons[item] = ImageTexture.create_from_image(art if art else _make_icon(item))
 	return _icons[item]
 
@@ -122,6 +124,20 @@ static func _make_icon(item: int) -> Image:
 			_line(img, Vector2(4, 14), Vector2(10, 5), Color("7a5232"), 2)
 			_blob(img, 11, 4, 2.6, 2.6, c)
 			_put(img, 10, 3, Color.WHITE)
+		Defs.Item.PICARETA_1, Defs.Item.PICARETA_2, Defs.Item.PICARETA_3, Defs.Item.PICARETA_4:
+			_line(img, Vector2(4, 14), Vector2(10, 4), Color("7a5232"), 2) # cabo
+			for k in 9: # cabeça curva
+				var a := lerpf(-0.9, 0.9, k / 8.0)
+				_put(img, int(round(10 + cos(a + 2.4) * 6.0)), int(round(5 + sin(a + 2.4) * 3.5)), c)
+				_put(img, int(round(10 + cos(a + 2.4) * 6.0)), int(round(6 + sin(a + 2.4) * 3.5)), c.darkened(0.3))
+		Defs.Item.MADEIRA:
+			for y in range(5, 12):
+				for x in range(2, 14):
+					_put(img, x, y, c.darkened(0.1 if (y % 3) == 0 else 0.0))
+			_blob(img, 13, 8.5, 2.2, 3.6, Color("d8b080")) # ponta cortada
+			_put(img, 13, 8, Color("8a5a30"))
+		Defs.Item.PEDRA:
+			_icon_lump(img, c, rng)
 		Defs.Item.MACHADO:
 			_line(img, Vector2(3, 14), Vector2(11, 4), Color("7a5232"), 2)
 			_blob(img, 11, 5, 3.2, 3.4, c)
@@ -228,3 +244,22 @@ static func _art_icon(item: int) -> Image:
 	var r := img.get_region(Rect2i(frame * sh.frame_w, 0, sh.frame_w, sh.frame_h))
 	r.resize(32, 32, Image.INTERPOLATE_LANCZOS)
 	return r
+
+
+## Arma com elemento usando a arte da arma base: puxa as cores para a do
+## elemento e põe uma "joia" no canto, para diferenciar no inventário.
+static func _tint_art(img: Image, col: Color) -> void:
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.05:
+				var l := c.get_luminance()
+				var t := Color(col.r * (0.4 + l), col.g * (0.4 + l), col.b * (0.4 + l), c.a)
+				img.set_pixel(x, y, c.lerp(t, 0.45))
+	var w := img.get_width()
+	for y in range(w - 9, w - 2):
+		for x in range(w - 9, w - 2):
+			var d := Vector2(x - (w - 5.5), y - (w - 5.5)).length()
+			if d <= 3.6:
+				img.set_pixel(x, y, Color(0.08, 0.06, 0.06) if d > 2.6 else col.lightened(0.25 if d < 1.2 else 0.0))

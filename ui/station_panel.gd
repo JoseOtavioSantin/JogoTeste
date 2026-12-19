@@ -250,6 +250,25 @@ func _rebuild() -> void:
 	else:
 		_title.text = "Pesquisa"
 		_sub.text = "Gasta do acampamento. Libera construções e receitas da bancada."
+		# Melhoria do acampamento: mais estoque por item e mais vida.
+		var lvl := Defs.core_level()
+		var cur: Dictionary = Defs.CORE_LEVELS[lvl - 1]
+		var maxed := lvl >= Defs.CORE_LEVELS.size()
+		var nxt: Dictionary = cur if maxed else Defs.CORE_LEVELS[lvl]
+		var crow := _row(-1, "Acampamento nível %d%s" % [lvl, " (máximo)" if maxed else " → %d" % (lvl + 1)],
+			"Estoque: %d de cada item · vida %d%s" % [cur["cap"], cur["hp"], "" if maxed else "   →   %d de cada · vida %d" % [nxt["cap"], nxt["hp"]]],
+			{} if maxed else nxt["cost"], func(item: int) -> int: return Game.sim.storage.get(item, 0))
+		var cbtn := Button.new()
+		cbtn.custom_minimum_size = Vector2(110, 0)
+		cbtn.text = "Máximo" if maxed else "Melhorar"
+		cbtn.disabled = maxed or not Game.sim.has_items(nxt["cost"])
+		cbtn.pressed.connect(func() -> void:
+			if Game.submit_command(Commands.upgrade_core()):
+				Sfx.play("levelup")
+				Game.notify("Acampamento melhorado: nível %d!" % Defs.core_level(), Color("7fe0ff"))
+				_rebuild())
+		crow.add_child(cbtn)
+		_list.add_child(crow)
 		var done: Dictionary = Game.world_state.get("research", {})
 		for tech: String in Defs.TECHS:
 			var info: Dictionary = Defs.TECHS[tech]

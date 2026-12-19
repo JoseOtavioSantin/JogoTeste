@@ -219,9 +219,19 @@ func remove(b: Building) -> void:
 #  Estoque do núcleo
 # =============================================================================
 
-func store(item: int, count: int) -> void:
-	storage[item] = storage.get(item, 0) + count
-	storage_changed.emit()
+## Guarda no estoque, até o limite do acampamento (Defs.core_cap, por item).
+## Devolve quanto coube.
+func store(item: int, count: int) -> int:
+	var fit := clampi(Defs.core_cap() - storage.get(item, 0), 0, count)
+	if fit > 0:
+		storage[item] = storage.get(item, 0) + fit
+		storage_changed.emit()
+	return fit
+
+
+## Ainda cabe deste item no estoque?
+func has_room(item: int) -> bool:
+	return storage.get(item, 0) < Defs.core_cap()
 
 
 func has_items(cost: Dictionary) -> bool:
