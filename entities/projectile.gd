@@ -6,7 +6,7 @@ extends Node2D
 ##  - flecha: acerta 1 bicho (ou atravessa todos, se "pierce")
 ##  - orbe:   explode em área ("area" > 0) ao tocar em algo
 
-enum Kind { ARROW, ORB }
+enum Kind { ARROW, ORB, WAVE, KNIFE, SPEAR }
 
 const HIT_RADIUS := 0.5 ## tiles
 const FLY_HEIGHT := 12.0 ## px acima do chão
@@ -26,6 +26,9 @@ var owner_state: PlayerState
 var hostile := false
 ## Virote de besta (mais grosso).
 var bolt := false
+## Deixa o chão pegando fogo onde cai: {"radius", "time", "dps", "element"} (vazio = não).
+var ground_field := {}
+var _trail: CPUParticles2D
 
 var _travel := 0.0
 var _hit: Array[Creature] = []
@@ -36,6 +39,44 @@ func _ready() -> void:
 	position = Game.grid_to_world(grid_pos)
 	if hostile and damage > 0 and Net.is_host:
 		Net.send_projectile({"g": grid_pos, "d": dir, "s": speed, "r": max_range, "k": kind, "c": color, "a": area, "b": bolt})
+	# Rastro brilhante (orbe, onda, flecha de fogo).
+	if (kind in [Kind.ORB, Kind.WAVE] or not ground_field.is_empty()) and not Settings.get_value("modo_leve"):
+		_trail = CPUParticles2D.new()
+		_trail.local_coords = false
+		_trail.amount = 24
+		_trail.lifetime = 0.35
+		_trail.position = Vector2(0, -FLY_HEIGHT)
+		_trail.direction = Vector2(0, -1)
+		_trail.spread = 180.0
+		_trail.initial_velocity_min = 4.0
+		_trail.initial_velocity_max = 14.0
+		_trail.gravity = Vector2(0, -20)
+		_trail.scale_amount_min = 1.0
+		_trail.scale_amount_max = 2.2
+		var g := Gradient.new()
+		g.set_color(0, Color(color.lightened(0.4), 0.9))
+		g.set_color(1, Color(color, 0.0))
+		_trail.color_ramp = g
+		add_child(_trail)
+	# Rastro brilhante (orbe, onda, flecha de fogo).
+	if (kind in [Kind.ORB, Kind.WAVE] or not ground_field.is_empty()) and not Settings.get_value("modo_leve"):
+		_trail = CPUParticles2D.new()
+		_trail.local_coords = false
+		_trail.amount = 24
+		_trail.lifetime = 0.35
+		_trail.position = Vector2(0, -FLY_HEIGHT)
+		_trail.direction = Vector2(0, -1)
+		_trail.spread = 180.0
+		_trail.initial_velocity_min = 4.0
+		_trail.initial_velocity_max = 14.0
+		_trail.gravity = Vector2(0, -20)
+		_trail.scale_amount_min = 1.0
+		_trail.scale_amount_max = 2.2
+		var g := Gradient.new()
+		g.set_color(0, Color(color.lightened(0.4), 0.9))
+		g.set_color(1, Color(color, 0.0))
+		_trail.color_ramp = g
+		add_child(_trail)
 
 
 func _physics_process(delta: float) -> void:
@@ -70,8 +111,10 @@ func _physics_process(delta: float) -> void:
 					_finish()
 					return
 				cr.take_hit(damage, grid_pos - dir, knock, owner_state)
+				CombatFx.puff(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -FLY_HEIGHT), color.lightened(0.3), 6, 50.0, false)
 				_hit.append(cr)
 				if not pierce:
+					_leave_field()
 					queue_free()
 					return
 		if _travel >= max_range:
@@ -81,8 +124,17 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
+## Chão em chamas onde o tiro parou (flecha incendiária, armas de fogo).
+func _leave_field() -> void:
+	if ground_field.is_empty() or hostile:
+		return
+	PowerFx.field(get_parent(), grid_pos, ground_field["radius"], ground_field["time"], ground_field["dps"], ground_field["element"], owner_state)
+	ground_field = {}
+
+
 ## Fim do voo: o orbe explode; a flecha só some.
 func _finish() -> void:
+	_leave_field()
 	if area > 0.0:
 		if hostile:
 			for n in get_tree().get_nodes_in_group("players"):

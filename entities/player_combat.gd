@@ -4,7 +4,8 @@ extends Node2D
 ##
 ## Qual arma: a do slot selecionado da barra rápida (slot vazio = mão livre).
 ## Clique esquerdo numa jazida ao alcance minera; fora disso, ataca.
-## Especial: clique direito (sem construção embaixo do mouse) ou Q.
+## Poderes (estilo Albion): cada arma tem 3 espaços escolhidos na tecla K:
+## clique esquerdo, clique direito (sem construção embaixo do mouse)/Q e R.
 ##
 ## Também cuida de levar dano: piscar, invencível por um instante e, se a
 ## vida acabar, voltar ao acampamento.
@@ -18,8 +19,13 @@ const SWING_TIME := 0.2
 
 var player: Player
 
-var _cooldown := 0.0
-var _special_cd := 0.0
+const POWER_SLOTS := 3
+## Recarga (s) de cada um dos 3 espaços de poder.
+var _cd: Array[float] = [0.0, 0.0, 0.0]
+var _charge_slot := -1
+var _dash_damage := 10
+## Testes: ponto do chão no lugar do mouse (null = usa o mouse).
+var target_override: Variant = null
 var _swing := 0.0 ## 0..1 animação do golpe (1 = acabou)
 var _anim := 1.0 ## 0..1 animação do corpo atacando (sprite sheet)
 var _anim_time := 0.3
@@ -63,8 +69,8 @@ func is_dashing() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	_cooldown = maxf(_cooldown - delta, 0.0)
-	_special_cd = maxf(_special_cd - delta, 0.0)
+	for i in POWER_SLOTS:
+		_cd[i] = maxf(_cd[i] - delta, 0.0)
 	_swing = minf(_swing + delta / SWING_TIME, 1.0)
 	_anim = minf(_anim + delta / _anim_time, 1.0)
 	_invuln = maxf(_invuln - delta, 0.0)
@@ -90,32 +96,46 @@ func _local_input(delta: float) -> void:
 		_charge = 0.0
 		return
 	_aim = _mouse_dir()
-	var info: Dictionary = Defs.weapon_stats(w)
-
-	# Ataque principal (segurar = repete quando o tempo de recarga acaba).
+	var loadout := player.state.power_loadout(w)
 	var mining_here := player.can_mine_hover # jazida ao alcance: o clique minera
-	if Input.is_action_pressed("minerar") and not mining_here and _cooldown <= 0.0 and not is_dashing():
-		_attack(w, info["attack"])
+	var want := [
+		Input.is_action_pressed("minerar") and not mining_here,
+		Input.is_action_pressed("especial") \
+			or (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Game.sim.building_at(player.hover_tile) == null),
+		Input.is_action_pressed("poder_3"),
+	]
+	for i in POWER_SLOTS:
+		var info := Defs.power_info(w, loadout[i])
+		if info.is_empty():
+			continue
+		if info["type"] == "charge":
+			# Segura para carregar, solta para atirar.
+			if want[i] and _cd[i] <= 0.0 and (not _charging or _charge_slot == i):
+				_charging = true
+				_charge_slot = i
+				_charge = minf(_charge + delta / info["charge_time"], 1.0)
+				player._facing = BuildingRenderer.iso(_aim)
+			elif _charging and _charge_slot == i:
+				_charging = false
+				if _charge >= 0.3:
+					_cd[i] = info["cooldown"]
+					_fire_charged(info)
+				_charge = 0.0
+			continue
+		if want[i] and _cd[i] <= 0.0 and not is_dashing() and not _charging:
+			_use_power(i, w, info)
 
-	# Especial.
-	var sp: Dictionary = info["special"]
-	var want_special := Input.is_action_pressed("especial") \
-		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Game.sim.building_at(player.hover_tile) == null)
-	if sp["type"] == "charge":
-		if want_special and _special_cd <= 0.0:
-			_charging = true
-			_charge = minf(_charge + delta / sp["charge_time"], 1.0)
-			player._facing = BuildingRenderer.iso(_aim)
-		elif _charging:
-			_charging = false
-			if _charge >= 0.3:
-				_fire_charged(sp)
-			_charge = 0.0
-	elif want_special and _special_cd <= 0.0 and not is_dashing():
-		_special(sp)
+
+## Quanto falta para o poder do espaço i voltar (0 = pronto, 1 = acabou de usar).
+func cooldown_frac(i: int) -> float:
+	var w := weapon()
+	if w == Defs.Item.NONE:
+		return 0.0
+	var info := Defs.power_info(w, player.state.power_loadout(w)[i])
+	var total: float = info.get("cooldown", 1.0)
+	return clampf(_cd[i] / maxf(total, 0.01), 0.0, 1.0)
 
 
-## Direção (na grade) do jogador até o mouse.
 func _mouse_dir() -> Vector2:
 	var m := player.get_global_mouse_position()
 	var g := _world_to_grid(m)
@@ -133,16 +153,140 @@ static func _world_to_grid(w: Vector2) -> Vector2:
 #  Ataques
 # ===========================================================================
 
-func _attack(w: int, a: Dictionary) -> void:
-	var mana: float = a.get("mana", 0)
+## Usa o poder do espaço i. Gasta mana e põe em recarga.
+func _use_power(i: int, w: int, info: Dictionary) -> void:
+	var t: String = info["type"]
+	var here := player.state.grid_pos
+	var chain_targets: Array[Creature] = []
+	if t == "chain":
+		chain_targets = _chain_targets(info)
+		if chain_targets.is_empty():
+			_say("Sem alvo", Color("c0c8d8"))
+			_cd[i] = 0.3
+			return
+	var mana: float = info.get("mana", 0)
 	if mana > 0 and not player.state.spend_mana(mana):
 		_say("Sem mana", Color("6a9aff"))
-		_cooldown = 0.3
+		_cd[i] = 0.3
 		return
-	_cooldown = a["cooldown"]
+	_cd[i] = info["cooldown"]
 	_swing = 0.0
 	_start_anim()
 	player._facing = BuildingRenderer.iso(_aim)
+	var parent := player.get_parent()
+	var el: String = info.get("element", "")
+	var tint: Color = Defs.ITEM_INFO[w].get("tint", Color("e0c080"))
+	match t:
+		"attack":
+			_attack(w, info)
+		"dash":
+			_dash_left = info["dist"]
+			_dash_dir = _aim
+			_dash_damage = info["damage"]
+			_dash_hit.clear()
+			Sfx.play_at("dash", player.position)
+			CombatFx.puff(parent, player.position, Color(0.85, 0.82, 0.75), 8, 40.0)
+		"frost":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= info["radius"]:
+					c.take_hit(info["damage"], here, 0.3, player.state)
+					c.slow(info["slow_time"])
+			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), info["radius"] * Defs.TILE_W * 0.5)
+			CombatFx.puff(parent, player.position, Color(0.85, 0.95, 1.0), 18, 70.0, false)
+			Sfx.play_at("frost", player.position)
+		"slam":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= info["radius"]:
+					c.take_hit(info["damage"], here, 0.8, player.state)
+					c.stun(info["stun_time"])
+			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), info["radius"] * Defs.TILE_W * 0.5)
+			CombatFx.puff(parent, player.position, Color(0.6, 0.5, 0.4), 16, 60.0)
+			Sfx.play_at("slam", player.position)
+			Game.shake(5.0)
+		"spin":
+			for c in _creatures():
+				if c.grid_pos.distance_to(here) <= info["radius"]:
+					c.take_hit(info["damage"], here, 0.7, player.state)
+			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.SLASH, Color("e8ecf4"),
+				info["radius"] * Defs.TILE_W * 0.55, 0.0, TAU)
+			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.SLASH, tint,
+				info["radius"] * Defs.TILE_W * 0.4, PI, TAU)
+			Sfx.play_at("swing", player.position, 0.0, 0.8)
+		"poison":
+			var half := deg_to_rad(info["arc"]) / 2.0
+			for c in _creatures():
+				var to: Vector2 = c.grid_pos - here
+				if to.length() <= info["range"] + 0.3 and absf(_aim.angle_to(to)) <= half:
+					c.take_hit(info["damage"], here, 0.2, player.state)
+					c.poison(info["poison_dps"], info["poison_time"], player.state)
+			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.SLASH, Color("8ad84a"),
+				info["range"] * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(info["arc"]))
+			Sfx.play_at("swing", player.position, 0.0, 1.3)
+		"volley", "knives":
+			var n: int = info["count"]
+			for k in n:
+				var a := deg_to_rad(lerpf(-info["spread"] / 2.0, info["spread"] / 2.0, k / float(maxi(n - 1, 1))))
+				var p := _shot(_aim.rotated(a), info, tint)
+				p.knock = 0.3
+				if t == "knives":
+					p.kind = Projectile.Kind.KNIFE
+				else:
+					p.bolt = true
+				parent.add_child(p)
+			Sfx.play_at("bow" if t == "volley" else "swing", player.position, 0.0, 0.8 if t == "volley" else 1.4)
+		"wave":
+			var p := _shot(_aim, info, tint.lerp(Color("bfe8ff"), 0.5))
+			p.kind = Projectile.Kind.WAVE
+			p.pierce = true
+			p.knock = 0.5
+			parent.add_child(p)
+			Sfx.play_at("swing", player.position, 0.0, 0.7)
+		"throw":
+			var p := _shot(_aim, info, tint)
+			p.kind = Projectile.Kind.SPEAR
+			p.pierce = true
+			p.knock = 0.6
+			parent.add_child(p)
+			Sfx.play_at("swing", player.position, 0.0, 0.6)
+		"fire_arrow":
+			var p := _shot(_aim, info, Color("ff8a3a"))
+			p.ground_field = {"radius": info["field_radius"], "time": info["field_time"], "dps": info["dps"], "element": "fogo"}
+			parent.add_child(p)
+			Sfx.play_at("bow", player.position, 0.0, 0.9)
+		"burst_shot":
+			var n: int = info["count"]
+			for k in n:
+				if k == 0:
+					_burst_arrow(info, tint)
+				else:
+					get_tree().create_timer(info["interval"] * k).timeout.connect(_burst_arrow.bind(info, tint))
+		"explosive":
+			var p := _shot(_aim, info, Color("ffb050"))
+			p.bolt = true
+			p.area = info["area"]
+			p.knock = 0.6
+			parent.add_child(p)
+			Sfx.play_at("bow", player.position, 0.0, 0.7)
+		"rain":
+			PowerFx.rain(parent, _target_point(info["range"]), info, tint, player.state)
+		"meteor":
+			PowerFx.meteor(parent, _target_point(info["range"]), info, player.state)
+			CombatFx.puff(parent, player.visual_position() + Vector2(0, -20), Defs.element_color(el, Color("ff7a2a")), 10, 50.0)
+		"field":
+			var at := _target_point(info["range"])
+			PowerFx.field(parent, at, info["radius"], info["duration"], info["dps"], el, player.state)
+			CombatFx.spawn(parent, Game.grid_to_world(at), CombatFx.Kind.RING, Defs.element_color(el, Color("b07ae8")), info["radius"] * Defs.TILE_W * 0.6)
+			Sfx.play_at("magic", Game.grid_to_world(at), 0.0, 0.6)
+		"chain":
+			_chain(info, chain_targets, Defs.element_color(el, Color("b8a8ff")))
+		"fissure":
+			PowerFx.fissure(parent, here + _aim * 0.6, _aim, info, player.state)
+
+
+## Ataque básico da arma (golpe ou tiro).
+func _attack(w: int, a: Dictionary) -> void:
+	var base := Defs.weapon_base(w)
+	var parent := player.get_parent()
 	if a["kind"] == "melee":
 		var range_t: float = a["range"]
 		var half := deg_to_rad(a["arc"]) / 2.0
@@ -150,114 +294,117 @@ func _attack(w: int, a: Dictionary) -> void:
 			var to: Vector2 = c.grid_pos - player.state.grid_pos
 			if to.length() <= range_t + 0.3 + c.hit_radius() and (absf(_aim.angle_to(to)) <= half or to.length() < c.hit_radius() + 0.5):
 				c.take_hit(a["damage"], player.state.grid_pos, a["knock"], player.state)
-		var base := Defs.weapon_base(w)
 		var col: Color = Defs.ITEM_INFO[w].get("tint", Color("e8ecf4") if base in [Defs.Item.ESPADA, Defs.Item.LANCA, Defs.Item.ADAGAS] else Color("d8b080"))
-		CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, col,
+		CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.SLASH, col,
 			range_t * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(a["arc"]))
-		Sfx.play_at("swing", player.position, 0.0, 1.25 if Defs.weapon_base(w) == Defs.Item.ADAGAS else (0.8 if Defs.weapon_base(w) == Defs.Item.MACHADO else 1.0))
+		Sfx.play_at("swing", player.position, 0.0, 1.25 if base == Defs.Item.ADAGAS else (0.8 if base == Defs.Item.MACHADO else 1.0))
+		return
+	var p := _shot(_aim, a, Defs.ITEM_INFO[w].get("tint", Color("e05a4a")))
+	p.knock = a["knock"]
+	p.area = a.get("area", 0.0)
+	if base == Defs.Item.CAJADO:
+		Sfx.play_at("magic", player.position)
+		p.kind = Projectile.Kind.ORB
+		p.color = Defs.ITEM_INFO[w].get("tint", Color("b07ae8"))
+		# Cajado de fogo/gelo: o orbe deixa um pouco de fogo (ou gelo) no chão.
+		var el := Defs.weapon_element(w)
+		if el in ["fogo", "gelo"]:
+			p.ground_field = {"radius": 0.9, "time": 2.0, "dps": maxi(2, int(round(a["damage"] * 0.35))), "element": el}
 	else:
-		var p := Projectile.new()
-		p.grid_pos = player.state.grid_pos + _aim * 0.4
-		p.dir = _aim
-		p.speed = a["speed"]
-		p.max_range = a["range"]
-		p.damage = a["damage"]
-		p.knock = a["knock"]
-		p.area = a.get("area", 0.0)
-		p.owner_state = player.state
-		if Defs.weapon_base(w) == Defs.Item.CAJADO:
-			Sfx.play_at("magic", player.position)
-			p.kind = Projectile.Kind.ORB
-			p.color = Defs.ITEM_INFO[w].get("tint", Color("b07ae8"))
-		else:
-			p.color = Defs.ITEM_INFO[w].get("tint", Color("e05a4a"))
-			p.bolt = Defs.weapon_base(w) == Defs.Item.BESTA
-			Sfx.play_at("bow", player.position, 0.0, 0.8 if p.bolt else 1.0)
-		player.get_parent().add_child(p)
+		p.bolt = base == Defs.Item.BESTA
+		Sfx.play_at("bow", player.position, 0.0, 0.8 if p.bolt else 1.0)
+	parent.add_child(p)
+
+
+## Um tiro do jogador (ainda fora da árvore: ajuste e faça add_child).
+func _shot(dir: Vector2, info: Dictionary, col: Color) -> Projectile:
+	var p := Projectile.new()
+	p.grid_pos = player.state.grid_pos + dir * 0.4
+	p.dir = dir
+	p.speed = info["speed"]
+	p.max_range = info["range"]
+	p.damage = info["damage"]
+	p.knock = 0.2
+	p.color = col
+	p.owner_state = player.state
+	return p
+
+
+func _burst_arrow(info: Dictionary, col: Color) -> void:
+	if not is_inside_tree():
+		return
+	var p := _shot(_aim.rotated(randf_range(-0.05, 0.05)), info, col)
+	player.get_parent().add_child(p)
+	Sfx.play_at("bow", player.position, -3.0, 1.15)
+
+
+## Ponto do chão onde está o mouse, no máximo a "max_range" tiles do jogador.
+func _target_point(max_range: float) -> Vector2:
+	var g: Vector2 = target_override if target_override != null else _world_to_grid(player.get_global_mouse_position())
+	var d := g - player.state.grid_pos
+	if d.length() > max_range:
+		d = d.normalized() * max_range
+	return player.state.grid_pos + d
+
+
+## Raio em cadeia: o primeiro é o bicho mais perto do mouse (ao alcance);
+## depois pula para o mais perto de cada um, sem repetir.
+func _chain_targets(info: Dictionary) -> Array[Creature]:
+	var out: Array[Creature] = []
+	var all := _creatures()
+	var here := player.state.grid_pos
+	var aim_at := _target_point(info["range"])
+	var best: Creature = null
+	var best_d := INF
+	for c in all:
+		if c.grid_pos.distance_to(here) > info["range"] + c.hit_radius():
+			continue
+		var d := c.grid_pos.distance_to(aim_at)
+		if d < best_d:
+			best_d = d
+			best = c
+	if best == null:
+		return out
+	out.append(best)
+	for _j in int(info["jumps"]):
+		var last := out[out.size() - 1]
+		var nxt: Creature = null
+		var nd := INF
+		for c in all:
+			if out.has(c):
+				continue
+			var d := c.grid_pos.distance_to(last.grid_pos)
+			if d <= info["jump_range"] and d < nd:
+				nd = d
+				nxt = c
+		if nxt == null:
+			break
+		out.append(nxt)
+	return out
+
+
+func _chain(info: Dictionary, targets: Array[Creature], col: Color) -> void:
+	var pts := PackedVector2Array([player.visual_position() + Vector2(0, -6)])
+	var dmg: float = info["damage"]
+	for c in targets:
+		pts.append(c.position + Vector2(0, -10))
+		c.take_hit(int(round(dmg)), player.state.grid_pos, 0.15, player.state)
+		dmg *= 0.85
+	PowerFx.chain(player.get_parent(), pts, col)
+	Sfx.play_at("magic", player.position, 0.0, 1.5)
 
 
 func _fire_charged(sp: Dictionary) -> void:
-	_special_cd = sp["cooldown"]
 	_swing = 0.0
 	_start_anim()
-	var p := Projectile.new()
-	p.grid_pos = player.state.grid_pos + _aim * 0.4
-	p.dir = _aim
-	p.speed = sp["speed"]
-	p.max_range = sp["range"]
+	var p := _shot(_aim, sp, Color("f0c860"))
 	p.damage = int(round(lerpf(sp["damage"] * 0.4, sp["damage"], _charge)))
 	p.knock = 0.4
 	p.pierce = _charge >= 0.99
-	p.color = Color("f0c860")
-	p.owner_state = player.state
+	if p.pierce and sp.get("element", "") == "fogo":
+		p.ground_field = {"radius": 1.0, "time": 2.5, "dps": 6, "element": "fogo"}
 	player.get_parent().add_child(p)
 	Sfx.play_at("bow", player.position, 0.0, 0.7)
-
-
-func _special(sp: Dictionary) -> void:
-	var mana: float = sp.get("mana", 0)
-	if mana > 0 and not player.state.spend_mana(mana):
-		_say("Sem mana", Color("6a9aff"))
-		return
-	_special_cd = sp["cooldown"]
-	_swing = 0.0
-	_start_anim()
-	var here := player.state.grid_pos
-	match sp["type"]:
-		"dash":
-			_dash_left = sp["dist"]
-			_dash_dir = _aim
-			_dash_hit.clear()
-			Sfx.play_at("dash", player.position)
-			player._facing = BuildingRenderer.iso(_aim)
-		"frost":
-			for c in _creatures():
-				if c.grid_pos.distance_to(here) <= sp["radius"]:
-					c.take_hit(sp["damage"], here, 0.3, player.state)
-					c.slow(sp["slow_time"])
-			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), sp["radius"] * Defs.TILE_W * 0.5)
-			Sfx.play_at("frost", player.position)
-		"slam":
-			for c in _creatures():
-				if c.grid_pos.distance_to(here) <= sp["radius"]:
-					c.take_hit(sp["damage"], here, 0.8, player.state)
-					c.stun(sp["stun_time"])
-			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), sp["radius"] * Defs.TILE_W * 0.5)
-			Sfx.play_at("slam", player.position)
-			Game.shake(5.0)
-		"spin":
-			for c in _creatures():
-				if c.grid_pos.distance_to(here) <= sp["radius"]:
-					c.take_hit(sp["damage"], here, 0.7, player.state)
-			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, Color("e8ecf4"),
-				sp["radius"] * Defs.TILE_W * 0.55, 0.0, TAU)
-			Sfx.play_at("swing", player.position, 0.0, 0.8)
-		"poison":
-			var half := deg_to_rad(sp["arc"]) / 2.0
-			for c in _creatures():
-				var to: Vector2 = c.grid_pos - here
-				if to.length() <= sp["range"] + 0.3 and absf(_aim.angle_to(to)) <= half:
-					c.take_hit(sp["damage"], here, 0.2, player.state)
-					c.poison(sp["poison_dps"], sp["poison_time"], player.state)
-			CombatFx.spawn(player.get_parent(), player.visual_position(), CombatFx.Kind.SLASH, Color("8ad84a"),
-				sp["range"] * Defs.TILE_W * 0.55, BuildingRenderer.iso(_aim).angle(), deg_to_rad(sp["arc"]))
-			Sfx.play_at("swing", player.position, 0.0, 1.3)
-		"volley":
-			var n: int = sp["count"]
-			for i in n:
-				var a := deg_to_rad(lerpf(-sp["spread"] / 2.0, sp["spread"] / 2.0, i / float(maxi(n - 1, 1))))
-				var p := Projectile.new()
-				p.grid_pos = here + _aim * 0.4
-				p.dir = _aim.rotated(a)
-				p.speed = sp["speed"]
-				p.max_range = sp["range"]
-				p.damage = sp["damage"]
-				p.knock = 0.3
-				p.bolt = true
-				p.color = Defs.ITEM_INFO[weapon()].get("tint", Color("e0c080"))
-				p.owner_state = player.state
-				player.get_parent().add_child(p)
-			Sfx.play_at("bow", player.position, 0.0, 0.8)
 
 
 func _do_dash(delta: float) -> void:
@@ -267,10 +414,9 @@ func _do_dash(delta: float) -> void:
 	_dash_left -= step
 	if player.state.grid_pos.distance_squared_to(before) < 0.0001:
 		_dash_left = 0.0 # bateu em algo
-	var sp: Dictionary = Defs.weapon_stats(weapon()).get("special", {"damage": 10})
 	for c in _creatures():
 		if not _dash_hit.has(c) and c.grid_pos.distance_to(player.state.grid_pos) <= 1.0:
-			c.take_hit(sp["damage"], player.state.grid_pos, 0.6, player.state)
+			c.take_hit(_dash_damage, player.state.grid_pos, 0.6, player.state)
 			_dash_hit.append(c)
 
 

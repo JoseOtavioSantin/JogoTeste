@@ -19,14 +19,15 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | **W A S D** / setas | Andar |
 | **Espaço** | Rolamento (esquiva, fica invulnerável por um instante) |
 | **Clique esquerdo** | Atacar com a arma da mão; com a **picareta** na mão, minerar jazidas e quebrar rochas; com o **machado**, cortar árvores |
-| **Clique direito** / **Q** | Especial da arma |
+| **Clique esquerdo / Clique direito ou Q / R** | Os 3 poderes da arma na mão (escolhidos na tecla K) |
+| **K** | Escolher os poderes de cada arma (até 3) |
 | **1 a 8** | Escolher o slot da barra rápida |
 | **F** | Usar o item da mão (poção, saco de dormir) |
 | **I** / **Tab** | Inventário (passe o mouse num item para ver dano, defesa e bônus) |
 | **E** | Interagir: guardar no acampamento, bancada, baú, filtro, teleporte, mascate, relicário, masmorras |
 | **T** | Pesquisa (árvore com o que cada pesquisa libera e diagramas do que muda) |
 | **P** | Tela de construção (abas por tipo, recentes, detalhes com quantas dá para construir) |
-| **R** | Girar a construção (ou a cópia, ao colar) |
+| **R** | Girar a construção (ou a cópia, ao colar); com arma na mão, 3º poder |
 | **Shift + clique** (com esteira) | Traça sozinho as esteiras da última até o ponto clicado, desviando do que estiver no caminho (clicando numa máquina, a esteira entra nela) |
 | **Clique da rodinha** numa construção | Pega a mesma construção (tipo e direção) para construir igual |
 | **Ctrl+Z** | Desfazer (construir, remover, girar; um arrasto inteiro volta de uma vez) |
@@ -135,6 +136,27 @@ Mire com o mouse e ataque. Cada arma tem um ataque e um especial:
 | **Arco** | flecha de longe | **Tiro carregado:** segure para um disparo forte |
 | **Cajado** | bola mágica com dano em área (gasta mana) | **Gelo:** área que causa dano e deixa os inimigos lentos |
 | **Machado** | golpe pesado e lento, empurra forte | **Pancada no chão:** atordoa em volta |
+
+### Poderes (tecla K)
+
+Como no Albion: cada tipo de arma tem uma lista de poderes e você escolhe **3** para usar,
+um em cada botão — **clique esquerdo**, **clique direito / Q** e **R**. Na tecla **K** abre a
+tela: clique num dos 3 espaços e depois no poder que quer pôr ali. A escolha fica salva e
+vale para todas as armas do mesmo tipo (Cajado e Cajado de fogo, por exemplo). Com arma na
+mão, os 3 poderes aparecem em cima da barra rápida, com a recarga girando.
+
+| Arma | Poderes para escolher (além do ataque e do especial) |
+|---|---|
+| **Espada** | Giro, Onda cortante (lâmina que atravessa) |
+| **Arco** | Chuva de flechas (caem do céu no mouse), Flecha incendiária (chão pega fogo), Rajada (3 flechas) |
+| **Cajado** | **Meteoro** (cai do céu no mouse e deixa o chão queimando), **Chão em chamas**, Raio em cadeia |
+| **Machado** | Giro, Fenda (abre o chão em linha: dano e atordoa) |
+| **Lança** | Investida, Arremesso (atravessa todos) |
+| **Adagas** | Investida, Leque de facas |
+| **Besta** | Chuva de flechas, Virote explosivo |
+
+- Com o **cajado de gelo**, o meteoro vira **bloco de gelo** e o chão em chamas vira **chão congelado** (deixa lento).
+- O orbe do **cajado de fogo** (e de gelo) deixa um pouco de fogo (ou gelo) no chão onde explode.
 
 - Armas e armaduras melhores saem da bancada, dos baús e dos chefes.
 - **Elementos:** cada arma tem um tipo de dano e cada bicho é feito de algo (carne, madeira, pedra, cristal, osso, gelo, fogo, espírito, metal). Dano forte aparece **laranja com "!"**, fraco aparece cinza. A dica do item mostra contra o que ele é forte.

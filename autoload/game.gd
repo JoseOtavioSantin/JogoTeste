@@ -164,6 +164,8 @@ func _setup_input() -> void:
 	_add_key_action("construir", [KEY_P])
 	_add_key_action("mapa", [KEY_M])
 	_add_key_action("especial", [KEY_Q]) # especial da arma (também clique direito)
+	_add_key_action("poder_3", [KEY_R]) # 3º poder da arma (escolhidos na tecla K)
+	_add_key_action("poderes", [KEY_K]) # escolher os poderes das armas
 	_add_key_action("esquivar", [KEY_SPACE]) # rolamento
 	_add_key_action("usar", [KEY_F]) # usar o item da mão (poção, saco de dormir)
 	for i in PlayerState.HOTBAR_SIZE:

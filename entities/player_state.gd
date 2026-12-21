@@ -51,6 +51,9 @@ var slot_count := PackedInt32Array()
 ## Equipamento: nome do slot ("arma", "armadura", "acessorio") -> Defs.Item.
 ## Espada/arco/cajado virão depois.
 var equipment: Dictionary[String, int] = {}
+## Poderes escolhidos (tecla K): tipo de arma (Defs.Item, em texto) -> 3 ids.
+var powers: Dictionary = {}
+signal powers_changed
 ## Slot da barra rápida selecionado (teclas 1..8).
 var selected_slot := 0
 
@@ -308,6 +311,7 @@ func save_data() -> Dictionary:
 	for s in equipment:
 		eq[s] = equipment[s]
 	d["equipment"] = eq
+	d["powers"] = powers.duplicate(true)
 	return d
 
 
@@ -315,6 +319,7 @@ func load_data(d: Dictionary) -> void:
 	for k in SAVE_PROPS:
 		if d.has(k):
 			set(k, d[k])
+	powers = d.get("powers", {}).duplicate(true)
 	var eq: Dictionary = d.get("equipment", {})
 	for s in eq:
 		if equipment.has(s):
@@ -378,3 +383,30 @@ func damage_mult() -> float:
 
 func mana_regen_rate() -> float:
 	return MANA_REGEN + _equip_sum("mana_regen")
+
+
+# --- Poderes das armas -----------------------------------------------------------
+
+## Os 3 poderes em uso com esta arma (clique esquerdo, clique direito/Q, R).
+func power_loadout(item: int) -> Array:
+	var key := str(Defs.weapon_base(item))
+	var pool := Defs.power_pool(item)
+	var out: Array = Defs.default_powers(item)
+	var saved: Array = powers.get(key, [])
+	for i in mini(saved.size(), 3):
+		if str(saved[i]) in pool:
+			out[i] = str(saved[i])
+	return out
+
+
+## Põe um poder num dos 3 espaços (se já estava em outro, os dois trocam).
+func set_power(item: int, slot: int, id: String) -> void:
+	if not id in Defs.power_pool(item) or slot < 0 or slot > 2:
+		return
+	var cur := power_loadout(item)
+	var old: int = cur.find(id)
+	if old >= 0 and old != slot:
+		cur[old] = cur[slot]
+	cur[slot] = id
+	powers[str(Defs.weapon_base(item))] = cur
+	powers_changed.emit()

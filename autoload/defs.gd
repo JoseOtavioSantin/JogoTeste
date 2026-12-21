@@ -686,6 +686,134 @@ func weapon_stats(item: int) -> Dictionary:
 	return out
 
 
+## Poderes das armas (estilo Albion): cada tipo de arma tem uma lista e o
+## jogador escolhe 3 (tecla K): clique esquerdo, clique direito/Q e R.
+## "ataque" e "especial" são o ataque e o especial de WEAPON_INFO; os outros
+## vêm de POWERS. O dano é multiplicado pelo "power" da arma (nível 2/3).
+const WEAPON_POWERS := {
+	Item.ESPADA: ["ataque", "especial", "giro", "onda"],
+	Item.ARCO: ["ataque", "especial", "chuva_flechas", "flecha_fogo", "rajada"],
+	Item.CAJADO: ["ataque", "especial", "meteoro", "chao_fogo", "raio"],
+	Item.MACHADO: ["ataque", "especial", "giro", "fenda"],
+	Item.LANCA: ["ataque", "especial", "investida", "arremesso"],
+	Item.ADAGAS: ["ataque", "especial", "investida", "leque_facas"],
+	Item.BESTA: ["ataque", "especial", "chuva_flechas", "virote_explosivo"],
+}
+
+## Nome e descrição do ataque e do especial de cada arma.
+const ATTACK_TEXT := {
+	Item.ESPADA: ["Golpe", "Corte em arco na frente."],
+	Item.ARCO: ["Flecha", "Tiro rápido de longe."],
+	Item.CAJADO: ["Orbe", "Bola mágica que explode em área."],
+	Item.MACHADO: ["Machadada", "Golpe pesado que empurra longe."],
+	Item.LANCA: ["Estocada", "Golpe longo e estreito."],
+	Item.ADAGAS: ["Cortes rápidos", "Muitos cortes seguidos."],
+	Item.BESTA: ["Virote", "Tiro forte e lento."],
+}
+const SPECIAL_TEXT := {
+	Item.ESPADA: ["Investida", "Avança ferindo quem estiver no caminho."],
+	Item.ARCO: ["Tiro carregado", "Segure para carregar; cheio, atravessa todos."],
+	Item.CAJADO: ["Anel de gelo", "Onda em volta que machuca e deixa lento."],
+	Item.MACHADO: ["Pancada no chão", "Golpe em volta que atordoa."],
+	Item.LANCA: ["Giro da lança", "Gira acertando todos em volta."],
+	Item.ADAGAS: ["Lâmina venenosa", "Corte largo que envenena."],
+	Item.BESTA: ["Leque de virotes", "Cinco virotes abertos em leque."],
+}
+
+const POWERS := {
+	"giro": {"name": "Giro", "desc": "Gira a arma acertando todos em volta.",
+		"type": "spin", "damage": 16, "cooldown": 4.5, "radius": 2.4},
+	"onda": {"name": "Onda cortante", "desc": "Lança uma lâmina de energia que atravessa os inimigos.",
+		"type": "wave", "damage": 14, "cooldown": 3.5, "range": 7.0, "speed": 12.0},
+	"chuva_flechas": {"name": "Chuva de flechas", "desc": "Flechas caem do céu onde o mouse está.",
+		"type": "rain", "damage": 7, "cooldown": 7.0, "radius": 2.2, "count": 16, "duration": 1.4, "range": 10.0},
+	"flecha_fogo": {"name": "Flecha incendiária", "desc": "Onde acerta, o chão pega fogo por uns segundos.",
+		"type": "fire_arrow", "damage": 12, "cooldown": 3.0, "range": 11.0, "speed": 15.0,
+		"field_time": 3.0, "field_radius": 1.2, "dps": 7},
+	"rajada": {"name": "Rajada", "desc": "Três flechas seguidas, bem rápido.",
+		"type": "burst_shot", "damage": 8, "cooldown": 3.5, "count": 3, "interval": 0.11, "range": 11.0, "speed": 17.0},
+	"meteoro": {"name": "Meteoro", "desc": "Uma bola de fogo cai do céu onde o mouse está e deixa o chão queimando.",
+		"type": "meteor", "damage": 36, "cooldown": 6.0, "radius": 1.9, "delay": 0.85, "range": 9.0, "mana": 22,
+		"field_time": 3.0, "dps": 6},
+	"chao_fogo": {"name": "Chão em chamas", "desc": "O chão onde o mouse está pega fogo e queima quem passar.",
+		"type": "field", "dps": 11, "cooldown": 7.0, "radius": 1.9, "duration": 4.5, "range": 8.0, "mana": 18},
+	"raio": {"name": "Raio em cadeia", "desc": "Um raio acerta o inimigo mais perto do mouse e pula para outros 3.",
+		"type": "chain", "damage": 15, "cooldown": 3.0, "range": 8.0, "jumps": 3, "jump_range": 3.5, "mana": 12},
+	"fenda": {"name": "Fenda", "desc": "Abre o chão em linha reta: dano e atordoa.",
+		"type": "fissure", "damage": 18, "cooldown": 5.5, "length": 5.5, "stun_time": 1.0},
+	"investida": {"name": "Investida", "desc": "Avança ferindo quem estiver no caminho.",
+		"type": "dash", "damage": 10, "cooldown": 3.5, "dist": 3.0},
+	"arremesso": {"name": "Arremesso", "desc": "Joga a arma longe: atravessa todos na linha.",
+		"type": "throw", "damage": 22, "cooldown": 3.0, "range": 10.0, "speed": 16.0},
+	"leque_facas": {"name": "Leque de facas", "desc": "Joga cinco facas abertas em leque.",
+		"type": "knives", "damage": 8, "cooldown": 3.5, "count": 5, "spread": 60.0, "range": 7.0, "speed": 16.0},
+	"virote_explosivo": {"name": "Virote explosivo", "desc": "Explode onde acerta, ferindo em volta.",
+		"type": "explosive", "damage": 20, "cooldown": 4.0, "range": 12.0, "speed": 18.0, "area": 1.6},
+}
+
+## Teclas dos 3 espaços de poder (para mostrar na tela).
+const POWER_KEYS := ["Clique esq.", "Clique dir. / Q", "R"]
+
+
+## Poderes que esta arma pode usar.
+func power_pool(item: int) -> Array:
+	return WEAPON_POWERS.get(weapon_base(item), [])
+
+
+## Os 3 poderes padrão: ataque, especial e o primeiro novo.
+func default_powers(item: int) -> Array:
+	var pool := power_pool(item)
+	return pool.slice(0, 3)
+
+
+## Dados completos de um poder para esta arma (nome, descrição, tipo, números
+## já com o "power" da arma). "element": fogo/gelo/... (cor e efeito).
+func power_info(item: int, id: String) -> Dictionary:
+	var base := weapon_base(item)
+	if base == Item.NONE:
+		return {}
+	var stats := weapon_stats(item)
+	var out: Dictionary
+	if id == "ataque":
+		out = stats["attack"].duplicate()
+		out["type"] = "attack"
+		out["name"] = ATTACK_TEXT[base][0]
+		out["desc"] = ATTACK_TEXT[base][1]
+	elif id == "especial":
+		out = stats["special"].duplicate()
+		out["name"] = SPECIAL_TEXT[base][0]
+		out["desc"] = SPECIAL_TEXT[base][1]
+	elif POWERS.has(id):
+		out = POWERS[id].duplicate()
+		var power: float = ITEM_INFO.get(item, {}).get("power", 1.0)
+		for k in ["damage", "dps"]:
+			if out.has(k):
+				out[k] = int(round(out[k] * power))
+	else:
+		return {}
+	out["id"] = id
+	var el := weapon_element(item)
+	out["element"] = el
+	# O chão "em chamas" de um cajado de gelo vira chão congelado.
+	if id == "chao_fogo" and el == "gelo":
+		out["name"] = "Chão congelado"
+		out["desc"] = "O chão onde o mouse está congela: machuca e deixa lento."
+	elif id == "meteoro" and el == "gelo":
+		out["name"] = "Bloco de gelo"
+		out["desc"] = "Um bloco de gelo cai do céu onde o mouse está e congela o chão."
+	return out
+
+
+## Cor dos efeitos de um elemento.
+func element_color(el: String, fallback: Color) -> Color:
+	match el:
+		"fogo": return Color("ff7a2a")
+		"gelo": return Color("8ad8ff")
+		"sagrado": return Color("fff0a0")
+		"veneno": return Color("8ad84a")
+	return fallback
+
+
 ## Mascate (perto do acampamento): trocas do dia, sorteadas pelo número do dia.
 const TRADE_POOL := [
 	{"out": Item.CRISTAL_PULSANTE, "n": 5, "cost": {Item.MINERIO_FERRO: 40}},

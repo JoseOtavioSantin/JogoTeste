@@ -135,7 +135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_rotate_blueprint()
 				elif selected != Defs.Building.NONE:
 					rot = (rot + 1) % 4
-				else:
+				elif not (player and player.combat and player.combat.weapon_in_hand()): # com arma, R é o 3º poder
 					var b := Game.sim.building_at(_hover_tile())
 					if b and Defs.BUILDING_INFO[b.type]["rotates"]:
 						var from: int = b.rot

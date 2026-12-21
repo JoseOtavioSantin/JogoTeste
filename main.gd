@@ -13,6 +13,7 @@ extends Node2D
 ##   ├─ Hud             (status, minimapa, barra rápida, avisos)
 ##   ├─ InventoryMenu   (I / Tab)
 ##   ├─ BuildMenu       (tela de construção, tecla P)
+##   ├─ PowerMenu       (poderes das armas, tecla K)
 ##   ├─ WorldMap        (mapa do que foi explorado, tecla M)
 ##   └─ DebugHud        (F1)
 
@@ -139,6 +140,7 @@ func _ready() -> void:
 
 	var hud := Hud.new()
 	hud.state = state
+	hud.player = player
 	add_child(hud)
 	var stations := StationPanel.new()
 	stations.state = state
@@ -172,6 +174,11 @@ func _ready() -> void:
 	build_menu.name = "BuildMenu"
 	build_menu.tool = build_tool
 	add_child(build_menu)
+
+	var power_menu := PowerMenu.new()
+	power_menu.name = "Poderes"
+	power_menu.state = state
+	add_child(power_menu)
 
 	var world_map := WorldMap.new()
 	world_map.name = "WorldMap"

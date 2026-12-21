@@ -10,6 +10,8 @@ extends CanvasLayer
 const TOAST_TIME := 2.5 ## segundos que um aviso de coleta fica na tela
 
 var state: PlayerState
+## Para a barra de poderes (recarga de cada um).
+var player: Player
 
 var _status: StatusBox
 var _hotbar_panel := PanelContainer.new()
@@ -23,6 +25,8 @@ var _storage_row := HBoxContainer.new()
 var _prompt := Label.new()
 var _notices := VBoxContainer.new()
 var _save_tag := Label.new()
+var _power_row := HBoxContainer.new()
+var _power_icons: Array[PowerIcon] = []
 
 
 func _ready() -> void:
@@ -68,6 +72,21 @@ func _ready() -> void:
 	root.add_child(bottom)
 	_selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(_selected_label)
+	# Poderes da arma na mão (clique esq., clique dir./Q, R).
+	_power_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_power_row.add_theme_constant_override("separation", 30)
+	_power_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_power_row)
+	for i in 3:
+		var pi := PowerIcon.new({}, 40)
+		pi.key_text = ["Esq.", "Dir. / Q", "R"][i]
+		_power_row.add_child(pi)
+		_power_icons.append(pi)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 14
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(gap)
+	_power_row.set_meta("gap", gap)
 	_hotbar_panel.add_theme_stylebox_override("panel", UiStyle.panel_box(6))
 	bottom.add_child(_hotbar_panel)
 	var row := HBoxContainer.new()
@@ -200,6 +219,7 @@ func _toast_row(key: Variant, item: int) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	_update_powers()
 	for item in _toast_rows.keys():
 		var row: Dictionary = _toast_rows[item]
 		row["time"] -= delta
@@ -317,3 +337,27 @@ func _on_notice(text: String, color: Color) -> void:
 	tw.tween_interval(2.6)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
+
+
+## Barra de poderes: só aparece com arma na mão.
+func _update_powers() -> void:
+	var w := Defs.Item.NONE
+	if player and player.combat:
+		w = player.combat.weapon()
+	var show := w != Defs.Item.NONE and _hotbar_panel.visible
+	_power_row.visible = show
+	(_power_row.get_meta("gap") as Control).visible = show
+	if not show:
+		return
+	var loadout := state.power_loadout(w)
+	for i in 3:
+		var ic := _power_icons[i]
+		var info := Defs.power_info(w, loadout[i])
+		if info.get("id", "") != ic.info.get("id", "") or info.get("element", "") != ic.info.get("element", ""):
+			ic.set_info(info)
+		var cd := player.combat.cooldown_frac(i)
+		var mana: float = info.get("mana", 0)
+		ic.dim = mana > 0 and state.mana < mana
+		if absf(cd - ic.cooldown) > 0.001 or cd > 0.0 or ic.dim:
+			ic.cooldown = cd
+			ic.queue_redraw()
