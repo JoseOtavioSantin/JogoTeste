@@ -3,7 +3,7 @@ extends Camera2D
 ## Câmera que segue um alvo (o jogador local) com suavização.
 ## Roda do mouse dá zoom (limitado para não mostrar além dos chunks carregados).
 
-@export var min_zoom := 1.0
+@export var min_zoom := 1.7 ## o mais longe que dá para afastar
 @export var max_zoom := 4.0
 
 var target: Node2D
@@ -44,6 +44,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_current():
 		return
 	if event is InputEventMouseButton and event.pressed:
+		# Com uma tela aberta (pesquisa, inventário...) ou o mouse em cima de um
+		# painel, a roda é da tela: não mexe no zoom.
+		if Game.ui_blocking or get_viewport().gui_get_hovered_control() != null:
+			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom = (zoom * 1.12).clampf(min_zoom, max_zoom)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
