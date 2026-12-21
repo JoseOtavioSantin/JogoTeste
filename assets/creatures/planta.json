@@ -1,0 +1,17 @@
+{
+  "anchor_x": 49.4,
+  "anchor_y": 78.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 78,
+  "frame_w": 99,
+  "origem": "Personagem/planta.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.59
+}

@@ -1,0 +1,17 @@
+{
+  "anchor_x": 31.6,
+  "anchor_y": 54.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 54,
+  "frame_w": 64,
+  "origem": "Personagem/lobo_neve.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 4.056
+}

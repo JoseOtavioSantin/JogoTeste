@@ -247,6 +247,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Revela um círculo grande: serve para testar que a névoa
 			# revelada continua revelada depois de descarregar e recarregar.
 			fog.reveal_circle(Game.world_to_tile(get_viewport().get_camera_2d().global_position), 60)
+		KEY_F8:
+			_toggle_zoo()
+
+
+## Teste (F8): traz todos os bichos para perto, andando no lugar e virando
+## para as 4 direções, só para ver a arte. F8 de novo tira.
+func _toggle_zoo() -> void:
+	var old := get_tree().get_nodes_in_group("zoo")
+	if not old.is_empty():
+		for c in old:
+			c.queue_free()
+		return
+	var types: Array = Defs.CREATURE_INFO.keys()
+	var cols := 6
+	for i in types.size():
+		var c := Creature.new()
+		# linhas retas na tela (grade isométrica)
+		var off := Vector2((i % cols) * 2.4 - 6.0, (i / cols) * 2.2 - 3.4)
+		var g := Vector2(off.x * 0.5 + off.y, -off.x * 0.5 + off.y)
+		c.setup(types[i], Vector2i((player.state.grid_pos + g).round()), i, 1)
+		c.showcase = true
+		c._walk_time = i * 0.4
+		c.add_to_group("zoo")
+		player.get_parent().add_child(c)
+		c.remove_from_group("creatures") # não conta como inimigo
 
 
 ## Música conforme onde o jogador está.

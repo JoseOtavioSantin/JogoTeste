@@ -1,0 +1,17 @@
+{
+  "anchor_x": 30.1,
+  "anchor_y": 99,
+  "cols": 5,
+  "detail": 3,
+  "frame_h": 84,
+  "frame_w": 62,
+  "origem": "Personagem/elemental_gelo.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.393
+}

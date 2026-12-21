@@ -1,0 +1,17 @@
+{
+  "anchor_x": 34.9,
+  "anchor_y": 60.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 60,
+  "frame_w": 70,
+  "origem": "Personagem/lobo_gelo.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 3.667
+}

@@ -1,0 +1,17 @@
+{
+  "anchor_x": 43.7,
+  "anchor_y": 73.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 73,
+  "frame_w": 88,
+  "origem": "Personagem/urso.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.722
+}

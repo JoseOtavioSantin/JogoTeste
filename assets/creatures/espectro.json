@@ -1,0 +1,17 @@
+{
+  "anchor_x": 30.6,
+  "anchor_y": 93,
+  "cols": 5,
+  "detail": 3,
+  "frame_h": 78,
+  "frame_w": 62,
+  "origem": "Personagem/espectro.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.91
+}

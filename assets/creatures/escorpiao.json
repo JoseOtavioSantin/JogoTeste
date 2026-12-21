@@ -1,0 +1,17 @@
+{
+  "anchor_x": 26.6,
+  "anchor_y": 48.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 48,
+  "frame_w": 54,
+  "origem": "Personagem/escorpiao.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 4.292
+}

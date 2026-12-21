@@ -46,6 +46,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | **F4** | Liga/desliga a névoa (revela o mapa todo) |
 | **F6** | Mundo novo (outra seed) |
 | **F7** | Revela um círculo grande em volta |
+| **F8** | Zoológico: traz todos os bichos para perto, andando no lugar e virando para os 4 lados (para ver a arte). F8 de novo tira |
 | **F9** | **Modo criativo:** tudo liberado para construir, sem custo e sem limite de alcance |
 
 ---

@@ -1,0 +1,17 @@
+{
+  "anchor_x": 45.2,
+  "anchor_y": 96.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 96,
+  "frame_w": 93,
+  "origem": "Personagem/golem_pedra.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.479
+}

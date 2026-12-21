@@ -1,0 +1,17 @@
+{
+  "anchor_x": 29.1,
+  "anchor_y": 91.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 91,
+  "frame_w": 59,
+  "origem": "Personagem/cavaleiro.jpg (limpo por tools/limpar_fundo.gd)",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.744
+}

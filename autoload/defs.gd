@@ -518,7 +518,7 @@ const BUILDING_INFO := {
 		"desc": "Queima carvão e dá energia num raio de 10 tiles: brocas e fornalhas trabalham 60% mais rápido."},
 	Building.TORRE: {"name": "Torre de defesa", "size": 2, "cost": {Item.BARRA_FERRO: 20, Item.BARRA_COBRE: 10, Item.CRISTAL_PULSANTE: 5}, "solid": true, "menu": true, "rotates": false, "tech": "defesa",
 		"desc": "Atira em monstros num raio de 9 tiles. Precisa de munição (por esteira ou do acampamento)."},
-	Building.TELEPORTE: {"name": "Pedra de teleporte", "size": 2, "cost": {Item.BARRA_FERRO: 10, Item.CRISTAL_PULSANTE: 15, Item.ESSENCIA: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia",
+	Building.TELEPORTE: {"name": "Pedra de teleporte", "size": 2, "cost": {Item.BARRA_FERRO: 10, Item.CRISTAL_PULSANTE: 15, Item.ESSENCIA: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia", "sprite": "teleporte",
 		"desc": "E perto: viaja na hora para qualquer outra pedra de teleporte. Ponha uma em casa e outra longe."},
 }
 

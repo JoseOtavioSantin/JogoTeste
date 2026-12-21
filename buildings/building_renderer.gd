@@ -265,13 +265,26 @@ class TallView extends Node2D:
 	var b: Building
 	var _angle := 0.0
 
+	var _light: PointLight2D ## brilho roxo da pedra de teleporte (ilumina à noite)
+
 	func _ready() -> void:
 		# Arte com "detalhe": filtro suave (com mipmaps) em vez de pixel duro.
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		if b.type == Defs.Building.TELEPORTE:
+			_light = PointLight2D.new()
+			_light.texture = Vfx.light_tex()
+			_light.texture_scale = 80.0 * 2.0 / 128.0
+			_light.color = Color("b07aff")
+			_light.position = Vector2(0, -8)
+			_light.energy = 0.0
+			add_child(_light)
 
 	func _process(delta: float) -> void:
 		if b is Drill and b.is_working():
 			_angle += delta * 6.0
+		if _light:
+			var pulse := 1.0 + 0.2 * sin(Time.get_ticks_msec() * 0.003)
+			_light.energy = 0.0 if Vfx.leve() else CaveView.darkness * 0.6 * pulse
 		queue_redraw()
 
 	func _draw() -> void:
@@ -281,7 +294,10 @@ class TallView extends Node2D:
 			sh = BuildingRenderer.idle_sheet(b.type)
 		if sh:
 			# Broca anima enquanto trabalha; parada (cheia) fica no quadro atual.
-			BuildingRenderer.draw_sheet(self, sh, int(_angle / 6.0 * BuildingRenderer.ANIM_FPS), Vector2.ZERO, b.size)
+			# As outras (ex.: pedra de teleporte) animam sempre.
+			var frame := int(_angle / 6.0 * BuildingRenderer.ANIM_FPS) if b is Drill \
+				else int(BuildingRenderer.sim_time(Game.sim) * BuildingRenderer.ANIM_FPS)
+			BuildingRenderer.draw_sheet(self, sh, frame, Vector2.ZERO, b.size)
 		elif b is Drill:
 			var col: Color = Defs.ITEM_INFO[b.ore_item]["color"] if Defs.ITEM_INFO.has(b.ore_item) else Color.GRAY
 			BuildingRenderer.draw_drill(self, Vector2.ZERO, _angle, col)

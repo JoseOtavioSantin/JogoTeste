@@ -79,6 +79,9 @@ var puppet := false
 var net_id := ""
 var _net_target := Vector2.ZERO
 var _idle_acc := 0.0
+## Vitrine (tecla F8): anda sem sair do lugar, virando para as 4 direções,
+## sem atacar nem fugir. Só para ver a arte.
+var showcase := false
 
 
 func setup(p_type: int, tile: Vector2i, seed_value: int, p_level := 1) -> void:
@@ -180,6 +183,17 @@ func stun(seconds: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if showcase:
+		_walk_time += delta
+		var dirs := [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]
+		_facing = dirs[int(_walk_time / 1.6) % 4]
+		_moving = true
+		_fade = 1.0
+		visible = true
+		modulate.a = 1.0
+		_flash = maxf(_flash - delta * 5.0, 0.0)
+		queue_redraw()
+		return
 	# Fora da tela e sem caçar: pensa só 5x por segundo (economiza muito
 	# com dezenas de bichos carregados).
 	if not puppet and not raid and _state != State.CACANDO and not _dead and _offscreen():
@@ -403,6 +417,9 @@ func _draw() -> void:
 		var col := 0
 		if _moving:
 			col = WALK_CYCLE[int(_walk_time * WALK_FPS * (1.6 if _state >= State.FUGINDO else 1.0)) % WALK_CYCLE.size()]
+		elif info.get("flying", false) or info["speed"] <= 0.0:
+			# Voadores batem asa e a planta mexe a boca mesmo parados.
+			col = WALK_CYCLE[int(Time.get_ticks_msec() * 0.001 * WALK_FPS * 0.8 + home.x * 3.0) % WALK_CYCLE.size()]
 		_sheet.draw_frame(self, _sprite_row(), col, tint)
 		if _flash > 0.0:
 			# Pisca branco: a mesma imagem somada por cima.
