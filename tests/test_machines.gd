@@ -138,3 +138,37 @@ func test_bau_deposito(t) -> void:
 		if st.slot_item[i] == defs.Item.MINERIO_FERRO:
 			have += st.slot_count[i]
 	t.check(have == before, "voltaram %d de %d" % [have, before])
+
+
+## Montadora: puxa os ingredientes do acampamento, fabrica sozinha e, sem
+## esteira encostada, põe o pronto no acampamento.
+func test_montadora_fabrica_sozinha(t) -> void:
+	var defs: Node = t.defs
+	var sim = _sim(t)
+	var m = _place(sim, defs.Building.MONTADORA, Vector2i(0, 0))
+	t.check(m != null, "não pôs a montadora")
+	if m == null:
+		return
+	var idx := -1
+	for i in defs.RECIPES.size():
+		if defs.RECIPES[i]["out"] == defs.Item.CAMA:
+			idx = i
+	m.set_recipe(idx)
+	sim.storage[defs.Item.OSSO] = 8
+	sim.storage[defs.Item.MINERIO_COBRE] = 20
+	_run(sim, 260)
+	t.check(sim.storage.get(defs.Item.CAMA, 0) == 2, "esperava 2 camas no acampamento, tem %d" % sim.storage.get(defs.Item.CAMA, 0))
+	t.check(sim.storage.get(defs.Item.OSSO, 0) == 0, "não gastou os ossos")
+
+
+## Torre sem munição: faz com barra de ferro + carvão do acampamento.
+func test_torre_faz_municao_do_estoque(t) -> void:
+	var defs: Node = t.defs
+	var sim = _sim(t)
+	var tw = _place(sim, defs.Building.TORRE, Vector2i(0, 0))
+	sim.storage[defs.Item.MUNICAO] = 0
+	sim.storage[defs.Item.BARRA_FERRO] = 1
+	sim.storage[defs.Item.CARVAO] = 1
+	_run(sim, 2)
+	t.check(tw.ammo >= 19, "torre não fez munição: %d" % tw.ammo)
+	t.check(sim.storage[defs.Item.BARRA_FERRO] == 0, "não gastou a barra")

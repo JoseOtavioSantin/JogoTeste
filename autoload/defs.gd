@@ -481,7 +481,7 @@ const CREATURE_INFO := {
 
 ## (Novos tipos sempre no FIM: o número de cada tipo vai em comandos de rede.)
 enum Building { NONE, NUCLEO, BROCA, ESTEIRA, BROCA_2, BROCA_3,
-	FORNALHA, BANCADA, DIVISOR, TUNEL, BAU, FILTRO, BRACO, ESTEIRA_RAPIDA, GERADOR, TORRE, TELEPORTE }
+	FORNALHA, BANCADA, DIVISOR, TUNEL, BAU, FILTRO, BRACO, ESTEIRA_RAPIDA, GERADOR, TORRE, TELEPORTE, MONTADORA }
 
 ## Direções na GRADE (rot 0..3). Na tela isométrica:
 ##   0 = +x (desce para a direita), 1 = +y (desce para a esquerda),
@@ -527,11 +527,13 @@ const BUILDING_INFO := {
 		"desc": "Atira em monstros num raio de 9 tiles. Precisa de munição (por esteira ou do acampamento)."},
 	Building.TELEPORTE: {"name": "Pedra de teleporte", "size": 2, "cost": {Item.BARRA_FERRO: 10, Item.CRISTAL_PULSANTE: 15, Item.ESSENCIA: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia", "sprite": "teleporte",
 		"desc": "E perto: viaja na hora para qualquer outra pedra de teleporte. Ponha uma em casa e outra longe."},
+	Building.MONTADORA: {"name": "Montadora", "size": 2, "cost": {Item.BARRA_FERRO: 20, Item.BARRA_COBRE: 15}, "solid": true, "menu": true, "rotates": false, "tech": "automacao",
+		"desc": "Faz sozinha uma receita da bancada (E escolhe). Puxa os ingredientes do acampamento ou de esteiras; o pronto sai por esteira (ou vai para o acampamento)."},
 }
 
 ## Ordem dos botões no menu de construção.
 const BUILD_MENU_ORDER := [Building.ESTEIRA, Building.ESTEIRA_RAPIDA, Building.DIVISOR, Building.FILTRO, Building.TUNEL, Building.BRACO, Building.BAU,
-	Building.BROCA, Building.BROCA_2, Building.BROCA_3, Building.FORNALHA, Building.BANCADA, Building.GERADOR, Building.TORRE, Building.TELEPORTE]
+	Building.BROCA, Building.BROCA_2, Building.BROCA_3, Building.FORNALHA, Building.BANCADA, Building.MONTADORA, Building.GERADOR, Building.TORRE, Building.TELEPORTE]
 
 ## Fornalha: o que derrete em quê. "fuel": carvões por fornada; "ticks": tempo.
 const SMELT := {
@@ -547,7 +549,7 @@ const TECHS := {
 	"logistica": {"name": "Logística", "cost": {Item.BARRA_FERRO: 30, Item.BARRA_COBRE: 30}, "needs": ["fundicao"],
 		"desc": "Divisor, filtro e esteira subterrânea."},
 	"automacao": {"name": "Automação", "cost": {Item.BARRA_FERRO: 60, Item.BARRA_COBRE: 40, Item.CRISTAL_PULSANTE: 10}, "needs": ["logistica"],
-		"desc": "Braço mecânico e esteira rápida."},
+		"desc": "Braço mecânico, esteira rápida e montadora (fabrica sozinha)."},
 	"energia": {"name": "Energia", "cost": {Item.BARRA_FERRO: 60, Item.CARVAO: 60, Item.CRISTAL_PULSANTE: 15}, "needs": ["fundicao"],
 		"desc": "Gerador a carvão: máquinas mais rápidas."},
 	"defesa": {"name": "Defesa", "cost": {Item.BARRA_FERRO: 50, Item.BARRA_COBRE: 30, Item.ESSENCIA: 10}, "needs": ["fundicao"],

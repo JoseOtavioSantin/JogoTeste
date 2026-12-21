@@ -21,6 +21,7 @@ var _near: Building
 var _near_other := "" ## "trader" ou "relic" (sem construção)
 var _relic := Vector2i.ZERO
 var _tp_from: Building ## pedra de teleporte de onde se viaja
+var _asm: Assembler ## montadora sendo configurada
 var _scroll := ScrollContainer.new()
 var _tree: ResearchTree ## árvore de pesquisa (só no modo "research")
 var _chest_panel: ChestPanel ## tela do baú (depósito)
@@ -116,7 +117,7 @@ func _process(_delta: float) -> void:
 	_near_other = ""
 	var best := REACH
 	for b: Building in Game.sim.buildings.values():
-		if b.type in [Defs.Building.BANCADA, Defs.Building.BAU, Defs.Building.FILTRO, Defs.Building.TELEPORTE]:
+		if b.type in [Defs.Building.BANCADA, Defs.Building.BAU, Defs.Building.FILTRO, Defs.Building.TELEPORTE, Defs.Building.MONTADORA]:
 			var d: float = state.grid_pos.distance_to(b.grid_center()) - b.size * 0.5
 			if d < best:
 				best = d
@@ -143,6 +144,7 @@ func _process(_delta: float) -> void:
 		match _near.type:
 			Defs.Building.TELEPORTE: _hint.text = "E: viajar (pedra de teleporte)"
 			Defs.Building.BANCADA: _hint.text = "E: bancada do ferreiro"
+			Defs.Building.MONTADORA: _hint.text = "E: escolher o que a montadora faz" + ("  (fazendo: %s)" % Defs.item_name(_near.recipe_info()["out"]) if _near.recipe >= 0 else "")
 			Defs.Building.BAU: _hint.text = "E: abrir o baú (%d itens)" % _near.total()
 			Defs.Building.FILTRO: _hint.text = "E: filtrar o item da mão"
 		_hint_panel.reset_size()
@@ -176,6 +178,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				open("teleport")
 			Defs.Building.BANCADA:
 				open("craft")
+			Defs.Building.MONTADORA:
+				_asm = _near
+				open("assembler")
 			Defs.Building.BAU:
 				_chest_panel.open(_near)
 			Defs.Building.FILTRO:
@@ -211,6 +216,42 @@ func _rebuild() -> void:
 				if Game.submit_command(Commands.craft(i)):
 					Sfx.play("craft")
 					Game.notify("Feito: " + Defs.item_name(r["out"]), Color("8fd06a")))
+			row.add_child(btn)
+			_list.add_child(row)
+	elif _mode == "assembler":
+		_title.text = "Montadora"
+		_sub.text = "Escolha o que ela fabrica sozinha. Os ingredientes vêm do acampamento (ou de esteiras); o pronto sai por esteira encostada ou vai para o acampamento."
+		var stop := _row(-1, "Parada", "Não fabrica nada.", {}, func(_i: int) -> int: return 0)
+		var sbtn := Button.new()
+		sbtn.text = "Escolhida" if _asm.recipe < 0 else "Parar"
+		sbtn.disabled = _asm.recipe < 0
+		sbtn.custom_minimum_size = Vector2(110, 0)
+		sbtn.pressed.connect(func() -> void:
+			if Game.submit_command(Commands.set_recipe(_asm.origin, -1)):
+				Sfx.play("ui")
+				_rebuild())
+		stop.add_child(sbtn)
+		_list.add_child(stop)
+		for i in Defs.RECIPES.size():
+			var r: Dictionary = Defs.RECIPES[i]
+			var locked := not Defs.has_tech(r.get("tech", ""))
+			var row := _row(r["out"], "%s%s" % [Defs.item_name(r["out"]), " x%d" % r["n"] if r["n"] > 1 else ""],
+				Defs.ITEM_INFO[r["out"]].get("desc", ""), r["cost"], func(item: int) -> int: return Game.sim.storage.get(item, 0))
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(110, 0)
+			if _asm.recipe == i:
+				btn.text = "Fazendo"
+				btn.disabled = true
+			elif locked:
+				btn.text = "Pesquisa: " + Defs.TECHS[r["tech"]]["name"]
+				btn.disabled = true
+			else:
+				btn.text = "Fazer sempre"
+			btn.pressed.connect(func() -> void:
+				if Game.submit_command(Commands.set_recipe(_asm.origin, i)):
+					Sfx.play("craft")
+					Game.notify("Montadora fazendo: " + Defs.item_name(r["out"]), Color("8fd06a"))
+					_rebuild())
 			row.add_child(btn)
 			_list.add_child(row)
 	elif _mode == "trade":

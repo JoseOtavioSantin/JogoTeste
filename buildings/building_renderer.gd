@@ -463,6 +463,32 @@ static func draw_machine(ci: CanvasItem, type: int, c: Vector2, rot: int, t: flo
 					ci.draw_string(ThemeDB.fallback_font, head + Vector2(-3, -12), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff6a4a"))
 				var k := float(b.ammo) / Turret.AMMO_MAX
 				ci.draw_rect(Rect2(tc + Vector2(-10, 6), Vector2(20 * k, 2)), Color("e8c060") * mod)
+		Defs.Building.MONTADORA:
+			var on: bool = b != null and b.is_working()
+			var tc := draw_box(ci, c, 2, 14.0, Color("6a7280"), Color("454c58"), mod)
+			_poly(ci, tc, [Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(0.8, 0.8), Vector2(-0.8, 0.8)], Color("2e333c") * mod)
+			# duas engrenagens girando em cima
+			for k in 2:
+				var gc := tc + Vector2(-8 + k * 16, -3 + k * 2)
+				var rot_a := (t * (3.0 if on else 0.0)) * (1.0 if k == 0 else -1.0)
+				for j in 6:
+					var a := rot_a + j * TAU / 6.0
+					ci.draw_line(gc, gc + Vector2(cos(a) * 7.0, sin(a) * 3.5), Color("c8a040") * mod, 2.5)
+				ellipse(ci, gc, 4.5, Color("d8b050") * mod)
+				ellipse(ci, gc, 1.8, Color("5a4a20") * mod)
+			# braço que monta (sobe e desce trabalhando)
+			var arm := tc + Vector2(0, -16 - (absf(sin(t * 6.0)) * 4.0 if on else 0.0))
+			ci.draw_line(tc + Vector2(0, -2), arm, Color("8a8e98") * mod, 3.0)
+			ci.draw_rect(Rect2(arm + Vector2(-4, -3), Vector2(8, 4)), Color("b0b4bc") * mod)
+			if b is Assembler and b.recipe >= 0:
+				var item: int = b.recipe_info()["out"]
+				ci.draw_texture_rect(UiStyle.item_icon(item), Rect2(tc + Vector2(-7, -38), Vector2(14, 14)), false, mod)
+				if on:
+					var r := Rect2(tc + Vector2(-12, 8), Vector2(24, 3))
+					ci.draw_rect(r, Color(0, 0, 0, 0.6))
+					ci.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(b.progress / Assembler.CRAFT_TICKS, 0.0, 1.0), r.size.y)), Color("8fd06a") * mod)
+			elif b is Assembler:
+				ci.draw_string(ThemeDB.fallback_font, tc + Vector2(-3, -24), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("f0c860"))
 		Defs.Building.TELEPORTE:
 			var tc := draw_box(ci, c, 2, 6.0, Color("5a5068"), Color("3a3448"), mod)
 			for k in 4:

@@ -51,6 +51,8 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 			return _chest_put(cmd, peer_id)
 		Commands.CHEST_TAKE:
 			return _chest_take(cmd, peer_id)
+		Commands.SET_RECIPE:
+			return _set_recipe(cmd, peer_id)
 		Commands.SET_FILTER:
 			return _set_filter(cmd, peer_id)
 		Commands.RESEARCH:
@@ -470,6 +472,21 @@ func _chest_take(cmd: Dictionary, peer_id: int) -> bool:
 		chest.items.erase(item)
 	else:
 		chest.items[item] = left
+	return true
+
+
+## Montadora: escolhe a receita (-1 = parar).
+func _set_recipe(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var b := Game.sim.building_at(cmd.get("tile", Vector2i.ZERO)) if Game.sim else null
+	if player == null or not (b is Assembler):
+		return false
+	if player.grid_pos.distance_to(b.grid_center()) > STATION_REACH + 1.0:
+		return false
+	var i := int(cmd.get("recipe", -1))
+	if i < -1 or i >= Defs.RECIPES.size():
+		return false
+	b.set_recipe(i)
 	return true
 
 

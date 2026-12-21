@@ -118,7 +118,8 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | Fornalha | derrete minério em barras (com carvão) |
 | Bancada | fabrica armas, armaduras, poções e peças (**E**) |
 | Gerador | queima carvão e dá energia num raio de 10 |
-| Torreta | atira nos bichos; usa munição do acampamento |
+| Torreta | atira nos bichos; puxa munição do acampamento (de qualquer distância) ou, sem munição pronta, faz com 1 barra de ferro + 1 carvão do estoque (20 tiros) |
+| Montadora | **fabrica sozinha** uma receita da bancada (**E** escolhe). Puxa os ingredientes do acampamento ou de esteiras; o pronto sai por esteira encostada (ou direto numa torre encostada) e, sem esteira, vai para o acampamento. Pesquisa: Automação |
 | Pedra de teleporte | **E** viaja para outra pedra |
 | Cama / saco de dormir | **F** muda o lugar onde você renasce |
 

@@ -2,13 +2,13 @@ class_name Turret
 extends Building
 ## Torre de defesa 2x2: atira no monstro hostil mais perto (raio RANGE).
 ## Gasta 1 munição por tiro: recebe por esteira/braço ou puxa do acampamento
-## quando estiver perto dele (raio CORE_FEED).
+## (de qualquer distância), ou faz com barra de ferro + carvão do estoque.
 
 const RANGE := 9.0
 const FIRE_TICKS := 12
 const AMMO_MAX := 100
 const DAMAGE := 14
-const CORE_FEED := 16.0
+const AMMO_PULL := 20 ## tiros puxados do acampamento de cada vez
 
 var ammo := 0
 var _cd := 0
@@ -33,14 +33,8 @@ func tick(sim: Simulation) -> void:
 		_cd -= 1
 		return
 	if ammo <= 0:
-		# Puxa munição do acampamento, se estiver perto de um.
-		var core := sim.nearest_core(grid_center())
-		if core and core.grid_center().distance_to(grid_center()) <= CORE_FEED and sim.storage.get(Defs.Item.MUNICAO, 0) > 0:
-			var n := mini(20, sim.storage[Defs.Item.MUNICAO])
-			sim.storage[Defs.Item.MUNICAO] -= n
-			ammo += n
-			sim.storage_changed.emit()
-		elif not Game.creative:
+		_reload(sim)
+		if ammo <= 0 and not Game.creative:
 			_cd = FIRE_TICKS
 			return
 	var tree := Engine.get_main_loop() as SceneTree
@@ -83,3 +77,20 @@ func save_data() -> Dictionary:
 
 func load_data(d: Dictionary) -> void:
 	ammo = d.get("ammo", 0)
+
+
+## Sem munição: puxa do acampamento (de qualquer distância: o estoque da base
+## abastece todas as torres). Sem munição pronta, faz na hora com o estoque:
+## 1 barra de ferro + 1 carvão = 20 tiros (a mesma receita da bancada).
+func _reload(sim: Simulation) -> void:
+	var have: int = sim.storage.get(Defs.Item.MUNICAO, 0)
+	if have > 0:
+		var n := mini(AMMO_PULL, have)
+		sim.storage[Defs.Item.MUNICAO] -= n
+		ammo += n
+		sim.storage_changed.emit()
+	elif sim.storage.get(Defs.Item.BARRA_FERRO, 0) > 0 and sim.storage.get(Defs.Item.CARVAO, 0) > 0:
+		sim.storage[Defs.Item.BARRA_FERRO] -= 1
+		sim.storage[Defs.Item.CARVAO] -= 1
+		ammo += 20
+		sim.storage_changed.emit()

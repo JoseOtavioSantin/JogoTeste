@@ -81,6 +81,7 @@ const CRAFT := "craft" ## fazer uma receita da bancada
 const TAKE_CHEST := "take_chest" ## pegar tudo de um baú construído
 const CHEST_PUT := "chest_put" ## guardar um espaço da mochila no baú
 const CHEST_TAKE := "chest_take" ## pegar um tipo de item do baú
+const SET_RECIPE := "set_recipe" ## escolher a receita de uma montadora
 const SET_FILTER := "set_filter" ## escolher o item de um filtro
 const RESEARCH := "research" ## pesquisar uma tecnologia
 
@@ -91,6 +92,10 @@ static func craft(recipe: int) -> Dictionary:
 
 static func take_chest(tile: Vector2i) -> Dictionary:
 	return {"t": TAKE_CHEST, "tile": tile}
+
+
+static func set_recipe(tile: Vector2i, recipe: int) -> Dictionary:
+	return {"t": SET_RECIPE, "tile": tile, "recipe": recipe}
 
 
 static func chest_put(tile: Vector2i, slot: int) -> Dictionary:

@@ -199,6 +199,7 @@ static func new_building(type: int) -> Building:
 		Defs.Building.BRACO: b = Inserter.new()
 		Defs.Building.GERADOR: b = Generator.new()
 		Defs.Building.TORRE: b = Turret.new()
+		Defs.Building.MONTADORA: b = Assembler.new()
 		Defs.Building.ESTEIRA_RAPIDA:
 			b = Conveyor.new()
 			b.type = type
