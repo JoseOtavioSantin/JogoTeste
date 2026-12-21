@@ -1,12 +1,15 @@
 class_name StorageChest
 extends Building
-## Baú 1x1: guarda até CAP itens (que chegam por esteira ou braço) e solta um
-## por tick na frente (seta), se houver algo lá que aceite.
-## Perto, com E, o jogador pega tudo (comando "take_chest").
+## Baú 1x1: um DEPÓSITO. Perto, com E, abre a tela do baú (ChestPanel): clique
+## num item da mochila para guardar, num item do baú para pegar.
+## Não recebe nada de esteira (é só seu); um braço mecânico ainda consegue
+## tirar itens dele, se você quiser levar o estoque para uma esteira.
 
-const CAP := 200
+const CAP := 1000 ## itens no total
 
 var items := {} ## Defs.Item -> quantidade
+## Só nos testes: o baú vira um "ralo" que recebe das máquinas (no jogo, não).
+var accept_all := false
 
 
 func _init() -> void:
@@ -21,23 +24,18 @@ func total() -> int:
 	return n
 
 
-func accept_item(_sim: Simulation, item: int, from_tile: Vector2i) -> bool:
-	if from_tile == origin + Defs.DIRS[rot] or total() >= CAP:
-		return false
-	items[item] = items.get(item, 0) + 1
-	return true
+## Esteiras não entregam no baú.
+func accept_item(_sim: Simulation, item: int, _from_tile: Vector2i) -> bool:
+	return accept_all and put(item, 1) == 1
 
 
-func tick(sim: Simulation) -> void:
-	if items.is_empty():
-		return
-	var b := sim.building_at(origin + Defs.DIRS[rot])
-	if b == null or b is StorageChest:
-		return
-	for item in items:
-		if b.accept_item(sim, item, origin):
-			_take(item)
-			return
+## Guarda até n itens; devolve quantos couberam.
+func put(item: int, n: int) -> int:
+	var k := mini(n, CAP - total())
+	if k <= 0 or item == Defs.Item.NONE:
+		return 0
+	items[item] = items.get(item, 0) + k
+	return k
 
 
 func take_item(_sim: Simulation) -> int:

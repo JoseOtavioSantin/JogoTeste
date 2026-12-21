@@ -2,7 +2,7 @@ class_name StationPanel
 extends CanvasLayer
 ## Telas das máquinas e da pesquisa:
 ##  - E perto da bancada: receitas (custo da mochila + acampamento);
-##  - E perto de um baú construído: pega tudo; perto de um filtro: o item da
+##  - E perto de um baú construído: abre o depósito (ChestPanel); perto de um filtro: o item da
 ##    mão vira o filtro (mão vazia limpa);
 ##  - T: árvore de pesquisa (gasta do acampamento).
 ## Mostra "E: ..." em cima da barra rápida quando há algo perto.
@@ -23,10 +23,14 @@ var _relic := Vector2i.ZERO
 var _tp_from: Building ## pedra de teleporte de onde se viaja
 var _scroll := ScrollContainer.new()
 var _tree: ResearchTree ## árvore de pesquisa (só no modo "research")
+var _chest_panel: ChestPanel ## tela do baú (depósito)
 
 
 func _ready() -> void:
 	layer = 11
+	_chest_panel = ChestPanel.new()
+	_chest_panel.state = state
+	add_child(_chest_panel)
 	var base := Control.new()
 	base.theme = UiStyle.theme()
 	base.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -139,7 +143,7 @@ func _process(_delta: float) -> void:
 		match _near.type:
 			Defs.Building.TELEPORTE: _hint.text = "E: viajar (pedra de teleporte)"
 			Defs.Building.BANCADA: _hint.text = "E: bancada do ferreiro"
-			Defs.Building.BAU: _hint.text = "E: pegar tudo do baú (%d itens)" % _near.total()
+			Defs.Building.BAU: _hint.text = "E: abrir o baú (%d itens)" % _near.total()
 			Defs.Building.FILTRO: _hint.text = "E: filtrar o item da mão"
 		_hint_panel.reset_size()
 
@@ -173,8 +177,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			Defs.Building.BANCADA:
 				open("craft")
 			Defs.Building.BAU:
-				if Game.submit_command(Commands.take_chest(_near.origin)):
-					Sfx.play("pickup")
+				_chest_panel.open(_near)
 			Defs.Building.FILTRO:
 				var item := state.slot_item[state.selected_slot]
 				if Game.submit_command(Commands.set_filter(_near.origin, item)):

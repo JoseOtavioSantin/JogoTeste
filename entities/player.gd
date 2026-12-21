@@ -115,6 +115,8 @@ func _local_movement(delta: float) -> void:
 		input = Vector2.ZERO # menu aberto: fica parado
 	if combat.is_dashing():
 		input = Vector2.ZERO # a investida da espada é que move
+	if combat.is_casting():
+		input = Vector2.ZERO # conjurando um poder: fica parado
 	_roll_cd = maxf(_roll_cd - delta, 0.0)
 	if _roll_left > 0.0:
 		_do_roll(delta)

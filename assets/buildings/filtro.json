@@ -1,0 +1,17 @@
+{
+  "anchor_x": 46.9,
+  "anchor_y": 102.0,
+  "cols": 1,
+  "detail": 3,
+  "frame_h": 102,
+  "frame_w": 96,
+  "origem": "Personagem/filtro.jpg (limpo por tools/limpar_fundo.gd )",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 8.313
+}

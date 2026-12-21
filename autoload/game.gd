@@ -93,11 +93,12 @@ func start_world(seed_value: int) -> void:
 	build_tool_active = false
 	world_seed = seed_value
 	world_gen = WorldGen.new(seed_value)
+	world_gen.set_big_biomes(true) # mundo novo: biomas grandes (o save antigo volta ao tamanho antigo)
 	dungeons = DungeonSites.new(world_gen, seed_value)
 	changes.clear()
 	revealed.clear()
 	ore_mined.clear()
-	world_state = {}
+	world_state = {"gen": 2}
 	play_time = 0.0
 	save_slot = -1
 	_autosave_acc = 0.0

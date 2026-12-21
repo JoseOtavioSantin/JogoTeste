@@ -26,6 +26,17 @@ var _charge_slot := -1
 var _dash_damage := 10
 ## Testes: ponto do chão no lugar do mouse (null = usa o mouse).
 var target_override: Variant = null
+## Mira estilo Albion: poderes lançados num ponto (meteoro, chuva, chão em
+## chamas, raio). Segurando a tecla mostra o alcance (círculo em volta) e a
+## área no mouse; ao soltar, o personagem PARA e conjura por um instante.
+const AIM_TYPES := {"meteor": 0.55, "rain": 0.4, "field": 0.4, "chain": 0.25} ## tipo -> tempo de conjuração (s)
+var _aim_slot := -1 ## espaço sendo mirado (tecla segurada), ou -1
+var _cast_left := 0.0
+var _cast_total := 0.0
+var _cast_slot := -1
+var _cast_point := Vector2.ZERO
+var _ind: AimIndicator ## desenha o alcance e a área no chão
+var _sword_cursor := false
 var _swing := 0.0 ## 0..1 animação do golpe (1 = acabou)
 var _anim := 1.0 ## 0..1 animação do corpo atacando (sprite sheet)
 var _anim_time := 0.3
@@ -50,6 +61,20 @@ var _flash := 0.0
 func _ready() -> void:
 	player.add_to_group("players")
 	_swing = 1.0
+	if player.is_local:
+		_ind = AimIndicator.new()
+		_ind.combat = self
+		add_child(_ind)
+
+
+func _exit_tree() -> void:
+	if _sword_cursor:
+		Input.set_custom_mouse_cursor(null)
+
+
+## Conjurando um poder (parado, não anda).
+func is_casting() -> bool:
+	return _cast_left > 0.0
 
 
 ## A arma em uso (Defs.Item) ou NONE.
@@ -80,6 +105,11 @@ func _physics_process(delta: float) -> void:
 	# Nas costas: atrás do corpo (menos olhando para cima, quando as costas
 	# ficam viradas para a câmera).
 	show_behind_parent = on_back() and player._sprite_row() != 1
+	if _cast_left > 0.0:
+		_cast_left -= delta
+		player._facing = BuildingRenderer.iso(_cast_point - player.state.grid_pos)
+		if _cast_left <= 0.0:
+			_finish_cast()
 	if _dash_left > 0.0:
 		_do_dash(delta)
 	if player.is_local:
@@ -91,10 +121,14 @@ func _local_input(delta: float) -> void:
 	var w := weapon()
 	var blocked := Game.ui_blocking or Game.build_tool_active \
 		or get_viewport().gui_get_hovered_control() != null
+	_update_cursor(w != Defs.Item.NONE and not blocked)
 	if w == Defs.Item.NONE or blocked:
 		_charging = false
 		_charge = 0.0
+		_aim_slot = -1
 		return
+	if _cast_left > 0.0:
+		return # conjurando: espera terminar
 	_aim = _mouse_dir()
 	var loadout := player.state.power_loadout(w)
 	var mining_here := player.can_mine_hover # jazida ao alcance: o clique minera
@@ -107,6 +141,14 @@ func _local_input(delta: float) -> void:
 	for i in POWER_SLOTS:
 		var info := Defs.power_info(w, loadout[i])
 		if info.is_empty():
+			continue
+		if AIM_TYPES.has(info["type"]):
+			# Segura: mostra alcance e área. Solta: conjura no ponto.
+			if want[i] and _cd[i] <= 0.0 and not _charging and not is_dashing() and (_aim_slot == -1 or _aim_slot == i):
+				_aim_slot = i
+			elif _aim_slot == i and not want[i]:
+				_aim_slot = -1
+				_start_cast(i, info)
 			continue
 		if info["type"] == "charge":
 			# Segura para carregar, solta para atirar.
@@ -714,3 +756,112 @@ func has_walk_art() -> bool:
 ## Lança, adagas e besta ainda não têm arte: ficam desenhadas em código.
 func _anim_weapon() -> int:
 	return Defs.weapon_base(weapon())
+
+
+# ===========================================================================
+#  Mira e conjuração (estilo Albion)
+# ===========================================================================
+
+## Poder em mira agora (tecla segurada), ou {} se nenhum.
+func aiming_info() -> Dictionary:
+	var w := weapon()
+	if _aim_slot < 0 or w == Defs.Item.NONE:
+		return {}
+	return Defs.power_info(w, player.state.power_loadout(w)[_aim_slot])
+
+
+## Começa a conjurar: guarda o ponto (já limitado ao alcance) e para o boneco.
+func _start_cast(i: int, info: Dictionary) -> void:
+	if player.state.mana < info.get("mana", 0):
+		_say("Sem mana", Color("6a9aff"))
+		_cd[i] = 0.3
+		return
+	if info["type"] == "chain" and _chain_targets(info).is_empty():
+		_say("Sem alvo", Color("c0c8d8"))
+		_cd[i] = 0.3
+		return
+	_cast_slot = i
+	_cast_point = _target_point(info.get("range", 6.0))
+	_cast_total = AIM_TYPES.get(info["type"], 0.3)
+	_cast_left = _cast_total
+	_start_anim()
+	Sfx.play_at("magic", player.position, -8.0, 1.4)
+
+
+func _finish_cast() -> void:
+	var w := weapon()
+	if w == Defs.Item.NONE or _cast_slot < 0:
+		return
+	var info := Defs.power_info(w, player.state.power_loadout(w)[_cast_slot])
+	if info.is_empty():
+		return
+	var old: Variant = target_override
+	target_override = _cast_point
+	_aim = (_cast_point - player.state.grid_pos).normalized() if _cast_point != player.state.grid_pos else _aim
+	_use_power(_cast_slot, w, info)
+	target_override = old
+	_cast_slot = -1
+
+
+## Fração da conjuração (0 = começou, 1 = pronta), ou -1 se não está conjurando.
+func cast_frac() -> float:
+	return 1.0 - _cast_left / _cast_total if _cast_left > 0.0 and _cast_total > 0.0 else -1.0
+
+
+## Cursor de espada em cima de um bicho (dá para atacar).
+func _update_cursor(can: bool) -> void:
+	var over := false
+	if can:
+		var g := _world_to_grid(player.get_global_mouse_position())
+		for c in _creatures():
+			# o desenho fica um pouco acima do pé: aceita também logo "acima" na tela
+			if c.grid_pos.distance_to(g) <= c.hit_radius() + 0.55 or c.grid_pos.distance_to(g + Vector2(0.45, 0.45)) <= c.hit_radius() + 0.45:
+				over = true
+				break
+	if over == _sword_cursor:
+		return
+	_sword_cursor = over
+	if over:
+		Input.set_custom_mouse_cursor(_sword_tex(), Input.CURSOR_ARROW, Vector2(2, 2))
+	else:
+		Input.set_custom_mouse_cursor(null)
+
+
+static var _sword: ImageTexture
+
+
+## Espadinha em pixel art (ponta no canto de cima à esquerda = ponto do clique).
+static func _sword_tex() -> ImageTexture:
+	if _sword:
+		return _sword
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var out := Color("1a1410")
+	var blade := Color("e8ecf4")
+	var edge := Color("9aa2b4")
+	var guard := Color("d8a840")
+	var grip := Color("6a3a1c")
+	# lâmina na diagonal, da ponta (2,2) até a guarda (19,19)
+	for k in range(2, 20):
+		for o: int in [-2, -1, 0, 1, 2]:
+			var x := k + o
+			var y := k - o
+			if x < 0 or y < 0:
+				continue
+			var col := out if absi(o) == 2 else (edge if o == 1 else blade)
+			if img.get_pixel(x, y).a == 0.0 or col != out:
+				img.set_pixel(x, y, col)
+	# guarda (perpendicular à lâmina)
+	for o in range(-6, 7):
+		for t: int in [-1, 0, 1]:
+			var x := 20 + o + t
+			var y := 20 - o + t
+			if x >= 0 and y >= 0 and x < 32 and y < 32:
+				img.set_pixel(x, y, out if absi(o) == 6 or t != 0 else guard)
+	# cabo e pomo
+	for k in range(21, 28):
+		for o: int in [-1, 0, 1]:
+			img.set_pixel(k + o, k - o, out if o != 0 else grip)
+	for p in [Vector2i(28, 28), Vector2i(29, 28), Vector2i(28, 29), Vector2i(29, 29)]:
+		img.set_pixel(p.x, p.y, guard)
+	_sword = ImageTexture.create_from_image(img)
+	return _sword

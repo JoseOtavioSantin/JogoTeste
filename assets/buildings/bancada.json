@@ -1,0 +1,17 @@
+{
+  "anchor_x": 95.6,
+  "anchor_y": 182.0,
+  "cols": 1,
+  "detail": 3,
+  "frame_h": 182,
+  "frame_w": 192,
+  "origem": "Personagem/bancada.jpg (limpo por tools/limpar_fundo.gd )",
+  "rows": 1,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 4.068
+}

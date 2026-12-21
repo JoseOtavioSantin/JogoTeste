@@ -250,7 +250,8 @@ static func draw_core(ci: CanvasItem, c: Vector2, t: float, mod := Color.WHITE) 
 static func draw_type(ci: CanvasItem, type: int, c: Vector2, rot: int, t: float, mod := Color.WHITE) -> void:
 	var sh := sheet(type)
 	if sh:
-		draw_sheet(ci, sh, int(t * ANIM_FPS), c, Defs.BUILDING_INFO[type]["size"], mod)
+		draw_sheet(ci, sh, int(t * ANIM_FPS), c, Defs.BUILDING_INFO[type]["size"], mod, art_scale(type))
+		draw_overlay(ci, type, c, rot, t, mod, null)
 		return
 	match type:
 		Defs.Building.ESTEIRA: draw_conveyor(ci, c, rot, t, mod)
@@ -297,7 +298,8 @@ class TallView extends Node2D:
 			# As outras (ex.: pedra de teleporte) animam sempre.
 			var frame := int(_angle / 6.0 * BuildingRenderer.ANIM_FPS) if b is Drill \
 				else int(BuildingRenderer.sim_time(Game.sim) * BuildingRenderer.ANIM_FPS)
-			BuildingRenderer.draw_sheet(self, sh, frame, Vector2.ZERO, b.size)
+			BuildingRenderer.draw_sheet(self, sh, frame, Vector2.ZERO, b.size, Color.WHITE, BuildingRenderer.art_scale(b.type))
+			BuildingRenderer.draw_overlay(self, b.type, Vector2.ZERO, b.rot, BuildingRenderer.sim_time(Game.sim), Color.WHITE, b)
 		elif b is Drill:
 			var col: Color = Defs.ITEM_INFO[b.ore_item]["color"] if Defs.ITEM_INFO.has(b.ore_item) else Color.GRAY
 			BuildingRenderer.draw_drill(self, Vector2.ZERO, _angle, col)
@@ -340,6 +342,11 @@ static func sheet(type: int) -> CharacterSheet:
 	return CharacterSheet.get_cached("res://assets/buildings/" + sprite_name)
 
 
+## Tamanho da arte (Defs.BUILDING_INFO[...]["art_scale"], 1 = cheio).
+static func art_scale(type: int) -> float:
+	return Defs.BUILDING_INFO.get(type, {}).get("art_scale", 1.0)
+
+
 ## Versão "parada" (ex.: broca sem o operário), ou a normal se não existir.
 static func idle_sheet(type: int) -> CharacterSheet:
 	var sprite_name: String = Defs.BUILDING_INFO.get(type, {}).get("sprite", "")
@@ -351,13 +358,14 @@ static func idle_sheet(type: int) -> CharacterSheet:
 
 ## Desenha o quadro "frame" com o pé (meio da borda de baixo da imagem) na
 ## ponta de baixo do losango ocupado: o prédio "pisa" certinho nos tiles dele.
-static func draw_sheet(ci: CanvasItem, sh: CharacterSheet, frame: int, c: Vector2, size: int, mod := Color.WHITE) -> void:
-	var foot := c + iso(Vector2(size, size) * 0.5)
+## scale < 1 desenha menor, com a base continuando centrada nos tiles.
+static func draw_sheet(ci: CanvasItem, sh: CharacterSheet, frame: int, c: Vector2, size: int, mod := Color.WHITE, scale := 1.0) -> void:
+	var foot := c + iso(Vector2(size, size) * 0.5) * scale
 	var fw := float(sh.frame_w)
 	var fh := float(sh.frame_h)
 	var src := Rect2((frame % sh.cols) * fw, 0, fw, fh)
 	# Imagem com "detalhe" K: tem K pixels por pixel do mundo => desenha 1/K.
-	var k := float(sh.detail)
+	var k := float(sh.detail) / scale
 	# Horizontal pela âncora (centro do quadro original): se algo sai para um
 	# lado (ex.: o operário da broca), o prédio continua centrado nos tiles.
 	var dst := Rect2(Vector2(foot.x - sh.anchor.x / k, foot.y - fh / k + 1.0).round(), Vector2(fw, fh) / k)
@@ -469,3 +477,57 @@ static func draw_machine(ci: CanvasItem, type: int, c: Vector2, rot: int, t: flo
 				ci.draw_circle(tc + Vector2(sin(t * 2.0 + k * 2.0) * 4.0, y), 1.2, Color(0.85, 0.7, 1.0, 1.0 + y / 26.0) * mod)
 		_:
 			draw_box(ci, c, Defs.BUILDING_INFO.get(type, {}).get("size", 1), 8.0, Color("777777"), Color("555555"), mod)
+
+
+## Por cima da arte desenhada: só o que mexe ou informa (fumaça, fogo, canhão,
+## seta de direção, item escolhido...). b = null na prévia e no menu.
+## Posições em pixels do mundo, relativas ao centro do prédio (c).
+static func draw_overlay(ci: CanvasItem, type: int, c: Vector2, rot: int, t: float, mod: Color, b: Building) -> void:
+	var s := art_scale(type)
+	match type:
+		Defs.Building.FORNALHA, Defs.Building.GERADOR:
+			if b == null or not b.is_working():
+				return
+			var fur := type == Defs.Building.FORNALHA
+			var chimney := c + (Vector2(-2, -46) if fur else Vector2(-2, -52)) * s
+			var mouth := c + (Vector2(3, -6) if fur else Vector2(-4, -2)) * s
+			var f := 0.5 + 0.5 * sin(t * 11.0) * sin(t * 7.3)
+			ci.draw_circle(mouth, 5.0 + f * 1.5, Color(1.0, 0.55, 0.15, 0.25 + f * 0.2) * mod)
+			ci.draw_circle(mouth, 2.5 + f, Color(1.0, 0.85, 0.4, 0.35) * mod)
+			for k in 4:
+				var life := fmod(t * 0.7 + k * 0.25, 1.0)
+				var p := chimney + Vector2(sin(t * 1.3 + k * 1.7) * 3.0 + life * 5.0, -life * 26.0)
+				ci.draw_circle(p, 2.0 + life * 4.0, Color(0.55, 0.55, 0.58, 0.45 * (1.0 - life)) * mod)
+		Defs.Building.TORRE:
+			var head := c + Vector2(0, -44) * s
+			var aim: Vector2 = iso(b.aim).normalized() if b is Turret else Vector2.from_angle(t)
+			ellipse(ci, head + Vector2(0, 3), 9.0, Color("3a3e48") * mod)
+			ci.draw_circle(head, 6.5, Color("8a8e98") * mod)
+			ci.draw_circle(head + Vector2(-2, -2), 2.5, Color("b0b4bc") * mod)
+			ci.draw_line(head, head + aim * 14.0, Color("2a2e38") * mod, 4.0)
+			ci.draw_line(head + aim * 12.0, head + aim * 15.0, Color("15171c") * mod, 5.0)
+			if b is Turret:
+				if b.ammo <= 0 and not Game.creative:
+					ci.draw_string(ThemeDB.fallback_font, head + Vector2(-3, -12), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff6a4a"))
+				var k := float(b.ammo) / Turret.AMMO_MAX
+				ci.draw_rect(Rect2(c + Vector2(-10, 14), Vector2(20, 3)), Color(0, 0, 0, 0.6))
+				ci.draw_rect(Rect2(c + Vector2(-10, 14), Vector2(20 * k, 3)), Color("e8c060") * mod)
+		Defs.Building.DIVISOR, Defs.Building.FILTRO, Defs.Building.TUNEL, Defs.Building.BAU, Defs.Building.BRACO:
+			# Seta de direção no chão, na frente da peça (por cima da arte).
+			var d := Vector2(Defs.DIRS[rot])
+			var tip := c + iso(d * 0.62)
+			if type != Defs.Building.BAU: # o baú não gira
+				_poly(ci, tip, [d * 0.16, d * -0.1 + Vector2(-d.y, d.x) * 0.16, d * -0.1 - Vector2(-d.y, d.x) * 0.16], CHEVRON * mod)
+			if type == Defs.Building.DIVISOR:
+				for side in [1, 3]:
+					var d2 := Vector2(Defs.DIRS[(rot + side) % 4])
+					var t2 := c + iso(d2 * 0.62)
+					_poly(ci, t2, [d2 * 0.12, d2 * -0.08 + Vector2(-d2.y, d2.x) * 0.12, d2 * -0.08 - Vector2(-d2.y, d2.x) * 0.12], Color(CHEVRON, 0.55) * mod)
+			if b is ItemFilter and b.filter != Defs.Item.NONE:
+				ci.draw_texture_rect(UiStyle.item_icon(b.filter), Rect2(c + Vector2(-6, -36) * s, Vector2(12, 12)), false, mod)
+			if b is Inserter and b.held != Defs.Item.NONE:
+				ci.draw_texture_rect(UiStyle.item_icon(b.held), Rect2(c + Vector2(-2, -46) * s, Vector2(10, 10)), false, mod)
+			if b is StorageChest and b.total() > 0:
+				var k := float(b.total()) / StorageChest.CAP
+				ci.draw_rect(Rect2(c + Vector2(-8, 8), Vector2(16, 2)), Color(0, 0, 0, 0.6))
+				ci.draw_rect(Rect2(c + Vector2(-8, 8), Vector2(16 * k, 2)), Color("8fd06a") * mod)

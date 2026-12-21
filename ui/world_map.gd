@@ -77,6 +77,7 @@ func set_open(open: bool) -> void:
 		_view.state = state
 		_view.rebuild()
 		_view.pan = state.grid_pos
+		_view.fit_zoom()
 		_on_hover(Vector2i(state.grid_pos.round()))
 	_root.visible = open
 	Game.ui_blocking = open
@@ -119,6 +120,7 @@ class MapView extends Control:
 	var pan := Vector2.ZERO ## tile (com fração) no centro da tela
 	var _tex: ImageTexture
 	var _origin := Vector2i.ZERO ## tile do pixel (0,0) da imagem
+	var extent := Vector2i.ZERO ## tamanho (em tiles) da área com algo descoberto
 	var _generated: Dictionary[Vector2i, Chunk] = {} ## chunks fora da memória
 	var _dragging := false
 
@@ -140,6 +142,7 @@ class MapView extends Control:
 			lo = Vector2i(mini(lo.x, cc.x), mini(lo.y, cc.y))
 			hi = Vector2i(maxi(hi.x, cc.x), maxi(hi.y, cc.y))
 		_origin = lo * Chunk.SIZE
+		extent = (hi - lo + Vector2i.ONE) * Chunk.SIZE
 		var img := Image.create_empty((hi.x - lo.x + 1) * Chunk.SIZE, (hi.y - lo.y + 1) * Chunk.SIZE, false, Image.FORMAT_RGBA8)
 		for cc in coords:
 			var seen: PackedByteArray = Game.revealed[cc]
@@ -152,6 +155,15 @@ class MapView extends Control:
 				img.set_pixelv(p, _color(c, i, cc * Chunk.SIZE + Vector2i(i % Chunk.SIZE, i / Chunk.SIZE)))
 		_tex = ImageTexture.create_from_image(img)
 		queue_redraw()
+
+	## Zoom para o que já foi descoberto caber na tela (sem ficar minúsculo
+	## no começo, quando só a base foi explorada).
+	func fit_zoom() -> void:
+		var area := size if size.x > 10.0 else get_viewport_rect().size - Vector2(140, 160)
+		var span := float(maxi(extent.x + extent.y, 1))
+		zoom = clampf(minf(area.x * 0.85 / span, area.y * 0.85 / (span * 0.5)), MIN_ZOOM, MAX_ZOOM)
+		queue_redraw()
+
 
 	## Dados do chunk: o carregado, ou um gerado de novo (e guardado).
 	func _chunk(cc: Vector2i) -> Chunk:

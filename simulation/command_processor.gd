@@ -47,6 +47,10 @@ func apply(cmd: Dictionary, peer_id: int) -> bool:
 			return _craft(cmd, peer_id)
 		Commands.TAKE_CHEST:
 			return _take_chest(cmd, peer_id)
+		Commands.CHEST_PUT:
+			return _chest_put(cmd, peer_id)
+		Commands.CHEST_TAKE:
+			return _chest_take(cmd, peer_id)
 		Commands.SET_FILTER:
 			return _set_filter(cmd, peer_id)
 		Commands.RESEARCH:
@@ -418,6 +422,55 @@ func _take_chest(cmd: Dictionary, peer_id: int) -> bool:
 		else:
 			b.items[item] = left
 	return took
+
+
+## Baú perto do jogador nesse tile, ou null.
+func _chest_for(cmd: Dictionary, player: PlayerState) -> StorageChest:
+	var b := Game.sim.building_at(cmd.get("tile", Vector2i.ZERO)) if Game.sim else null
+	if player == null or not (b is StorageChest):
+		return null
+	if player.grid_pos.distance_to(b.grid_center()) > STATION_REACH:
+		return null
+	return b
+
+
+## Guarda o espaço "slot" da mochila (a pilha toda, o que couber) no baú.
+func _chest_put(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var chest := _chest_for(cmd, player)
+	var slot := int(cmd.get("slot", -1))
+	if chest == null or slot < 0 or slot >= PlayerState.INV_SIZE:
+		return false
+	var item := player.slot_item[slot]
+	if item == Defs.Item.NONE:
+		return false
+	var n := chest.put(item, player.slot_count[slot])
+	if n <= 0:
+		return false
+	player.slot_count[slot] -= n
+	if player.slot_count[slot] <= 0:
+		player.slot_item[slot] = Defs.Item.NONE
+		player.slot_count[slot] = 0
+	player.inventory_changed.emit()
+	return true
+
+
+## Pega do baú todos os itens de um tipo (o que couber na mochila).
+func _chest_take(cmd: Dictionary, peer_id: int) -> bool:
+	var player: PlayerState = Game.players.get(peer_id)
+	var chest := _chest_for(cmd, player)
+	var item := int(cmd.get("item", Defs.Item.NONE))
+	if chest == null or not chest.items.has(item):
+		return false
+	var have: int = chest.items[item]
+	var left := player.add_item(item, have)
+	if left == have:
+		return false
+	if left == 0:
+		chest.items.erase(item)
+	else:
+		chest.items[item] = left
+	return true
 
 
 func _set_filter(cmd: Dictionary, peer_id: int) -> bool:

@@ -114,6 +114,8 @@ static func apply_snapshot(seed_value: int, play_time: float, body: Dictionary) 
 	for id in pl:
 		Game.get_or_create_player(int(id)).load_data(pl[id])
 	Game.world_state = body.get("state", {})
+	# Mundos de antes da versão 19 não têm "gen": biomas do tamanho antigo.
+	Game.world_gen.set_big_biomes(int(Game.world_state.get("gen", 1)) >= 2)
 	Game.creative = body.get("creative", false)
 
 

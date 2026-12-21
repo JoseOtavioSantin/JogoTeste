@@ -85,7 +85,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 ## Acampamento e automação
 
 - **Acampamento (5x5):** guarda os recursos de todos e recebe o que as esteiras trazem. **E** perto dele guarda os materiais da mochila (armas, ferramentas e armaduras ficam com você).
-- **Nível do acampamento** (melhore na tela de pesquisa, **T**): cada item tem um limite no estoque e o acampamento tem vida. Cheio, as esteiras continuam andando, mas o que passa do limite se perde e aparece um aviso (melhore o acampamento ou use filtros e baús para desviar).
+- **Nível do acampamento** (melhore na tela de pesquisa, **T**): cada item tem um limite no estoque e o acampamento tem vida. Cheio, as esteiras continuam andando, mas o que passa do limite se perde e aparece um aviso (melhore o acampamento ou use filtros para desviar).
 
 | Nível | Estoque por item | Vida | Custo |
 |---|---|---|---|
@@ -114,7 +114,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | Filtro | só deixa passar o item escolhido (**E** com o item na mão) |
 | Túnel | passa itens por baixo de outras coisas |
 | Braço | pega de uma construção e põe na seguinte |
-| Baú | guarda até 200 itens (**E** pega tudo) |
+| Baú | depósito: **E** abre; clique na mochila para guardar e no baú para pegar (até 1000 itens). Não recebe de esteira |
 | Fornalha | derrete minério em barras (com carvão) |
 | Bancada | fabrica armas, armaduras, poções e peças (**E**) |
 | Gerador | queima carvão e dá energia num raio de 10 |
@@ -158,6 +158,12 @@ mão, os 3 poderes aparecem em cima da barra rápida, com a recarga girando.
 
 - Com o **cajado de gelo**, o meteoro vira **bloco de gelo** e o chão em chamas vira **chão congelado** (deixa lento).
 - O orbe do **cajado de fogo** (e de gelo) deixa um pouco de fogo (ou gelo) no chão onde explode.
+- **Mirar** (meteoro, chuva de flechas, chão em chamas, raio): **segure** a tecla para ver o
+  círculo do **alcance** em volta de você e a **área** no mouse; **solte** para lançar. O
+  personagem **para** por um instante enquanto conjura (barrinha amarela em cima dele).
+- Com arma na mão, o cursor vira uma **espada** em cima de um bicho que dá para atacar.
+- Tiros (flecha, orbe, magia) **acompanham o terreno**: de cima de um morro acertam lá
+  embaixo, e de baixo sobem um nível. Só param em árvore, parede ou paredão alto.
 
 - Armas e armaduras melhores saem da bancada, dos baús e dos chefes.
 - **Elementos:** cada arma tem um tipo de dano e cada bicho é feito de algo (carne, madeira, pedra, cristal, osso, gelo, fogo, espírito, metal). Dano forte aparece **laranja com "!"**, fraco aparece cinza. A dica do item mostra contra o que ele é forte.

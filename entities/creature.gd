@@ -74,6 +74,8 @@ var on_death: Callable
 ## Ataque à base: anda até raid_target (o acampamento) e rouba do estoque.
 var raid := false
 var raid_target := Vector2.ZERO
+var _detour_t := 0.0 ## contornando um obstáculo (s)
+var _detour_side := 1.0
 ## Rede: no cliente o bicho é um "boneco" que só copia o que o host manda.
 var puppet := false
 var net_id := ""
@@ -315,6 +317,20 @@ func _physics_process(delta: float) -> void:
 	if _moving:
 		var before := grid_pos
 		_move(dir * speed * delta)
+		if (raid or _state == State.CACANDO) and grid_pos.distance_squared_to(before) < 0.000001:
+			# Travou (árvore, pedra, barranco): tenta contornar pelos lados,
+			# mantendo o mesmo lado por um tempo para não ficar indo e voltando.
+			if _detour_t <= 0.0:
+				_detour_side = 1.0 if _rng.randf() < 0.5 else -1.0
+			_detour_t = 0.8
+			for ang in [0.8, 1.57, 2.3]:
+				var alt := dir.rotated(ang * _detour_side)
+				_move(alt * speed * delta)
+				if grid_pos.distance_squared_to(before) > 0.000001:
+					dir = alt
+					break
+		elif _detour_t > 0.0:
+			_detour_t -= delta
 		if grid_pos.distance_squared_to(before) < 0.000001 and _state == State.ANDANDO and not raid:
 			_state = State.PARADO # bateu em algo: desiste do ponto
 			_timer = _rng.randf_range(0.5, 2.0)
@@ -382,15 +398,22 @@ func _can_stand(t: Vector2i) -> bool:
 	if lvl < 0 or absi(lvl - height_level) > 1:
 		return false
 	# Passeando, fica no chão; caçando ou fugindo, sobe morros (1 nível por vez).
-	if lvl > 0 and (_state == State.PARADO or _state == State.ANDANDO) and not raid:
+	var roaming := (_state == State.PARADO or _state == State.ANDANDO) and not raid
+	if lvl > 0 and roaming:
 		return false
-	if Game.chunks.get_biome(t) != info["biome"]:
-		return false
-	if lvl > 0:
+	# Passeando, fica no seu bioma e no seu chão. Caçando, fugindo ou atacando
+	# a base, vai atrás de quem for, cruzando para outros biomas.
+	if not roaming:
 		return true
-	if _state == State.PARADO or _state == State.ANDANDO:
-		return info["grounds"].has(Game.chunks.get_ground(t))
-	return true
+	if _habitat(t):
+		return true
+	# Ficou fora de casa depois de uma caçada: anda pelo chão plano até voltar.
+	return lvl == 0 and not _habitat(Vector2i(grid_pos.round()))
+
+
+## Tile no bioma e no tipo de chão deste bicho?
+func _habitat(t: Vector2i) -> bool:
+	return Game.chunks.get_biome(t) == info["biome"] and info["grounds"].has(Game.chunks.get_ground(t))
 
 
 # ===========================================================================
@@ -525,10 +548,13 @@ func _dmg(base: float) -> int:
 func _has_line(to: Vector2) -> bool:
 	var d := to - grid_pos
 	var steps := int(d.length() * 3.0)
+	var lv := height_level # igual ao tiro: acompanha o terreno, sobe 1 por vez
 	for i in range(1, steps):
 		var p := grid_pos + d * (float(i) / steps)
-		if Game.chunks.get_walk_level(Vector2i(p.round())) != 0:
+		var l := Game.chunks.get_walk_level(Vector2i(p.round()))
+		if l < 0 or l > lv + 1:
 			return false
+		lv = l
 	return true
 
 

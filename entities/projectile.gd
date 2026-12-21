@@ -29,6 +29,12 @@ var bolt := false
 ## Deixa o chão pegando fogo onde cai: {"radius", "time", "dps", "element"} (vazio = não).
 var ground_field := {}
 var _trail: CPUParticles2D
+var _glow: Sprite2D
+var _light: PointLight2D
+## Nível de altura em que o tiro voa (começa no de quem atirou e acompanha o
+## terreno: desce morro e sobe 1 nível por vez; paredão mais alto segura).
+var level := -1
+var _vis_level := 0.0
 
 var _travel := 0.0
 var _hit: Array[Creature] = []
@@ -36,6 +42,10 @@ var _t := 0.0
 
 
 func _ready() -> void:
+	if level < 0:
+		# Altura de quem atirou (o tiro nasce um pouco à frente dele).
+		level = maxi(Game.chunks.get_walk_level(Vector2i((grid_pos - dir * 0.4).round())), 0) if Game.chunks else 0
+	_vis_level = level
 	position = Game.grid_to_world(grid_pos)
 	if hostile and damage > 0 and Net.is_host:
 		Net.send_projectile({"g": grid_pos, "d": dir, "s": speed, "r": max_range, "k": kind, "c": color, "a": area, "b": bolt})
@@ -62,14 +72,15 @@ func _ready() -> void:
 		_trail.color_ramp = Vfx.ramp([Color(1, 1, 1, 0.9), Color(color.lightened(0.2), 0.7), Color(color, 0.0)], [0.0, 0.3, 1.0])
 		add_child(_trail)
 	if magic:
-		var glow := Sprite2D.new()
+		_glow = Sprite2D.new()
+		var glow := _glow
 		glow.texture = Vfx.soft_tex()
 		glow.material = Vfx.add_mat()
 		glow.modulate = Color(color, 0.85)
 		glow.position = Vector2(0, -FLY_HEIGHT)
 		glow.scale = Vector2.ONE * (0.42 if kind == Kind.ORB else 0.3)
 		add_child(glow)
-		Vfx.light(self, Vector2(0, -FLY_HEIGHT), color, 1.0, 70.0, 0.0)
+		_light = Vfx.light(self, Vector2(0, -FLY_HEIGHT), color, 1.0, 70.0, 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -80,9 +91,12 @@ func _physics_process(delta: float) -> void:
 	for _i in parts:
 		grid_pos += dir * (step / parts)
 		_travel += step / parts
-		if Game.chunks.get_walk_level(Vector2i(grid_pos.round())) != 0:
+		var lvl := Game.chunks.get_walk_level(Vector2i(grid_pos.round()))
+		# Sólido (árvore, parede) ou paredão 2+ níveis acima: para.
+		if lvl < 0 or lvl > level + 1:
 			_finish()
 			return
+		level = lvl
 		if hostile:
 			for n in get_tree().get_nodes_in_group("players"):
 				var pl := n as Player
@@ -114,6 +128,11 @@ func _physics_process(delta: float) -> void:
 			_finish()
 			return
 	position = Game.grid_to_world(grid_pos)
+	_vis_level = move_toward(_vis_level, level, delta * 8.0)
+	var lift := Vector2(0, -FLY_HEIGHT - _vis_level * Defs.LEVEL_HEIGHT)
+	for n: Node2D in [_trail, _glow, _light]:
+		if n:
+			n.position = lift
 	queue_redraw()
 
 
@@ -146,7 +165,8 @@ func _finish() -> void:
 
 
 func _draw() -> void:
-	var lift := Vector2(0, -FLY_HEIGHT)
+	var ground := Vector2(0, -_vis_level * Defs.LEVEL_HEIGHT)
+	var lift := ground + Vector2(0, -FLY_HEIGHT)
 	var s := BuildingRenderer.iso(dir).normalized()
 	match kind:
 		Kind.ARROW:
@@ -167,4 +187,4 @@ func _draw() -> void:
 			draw_circle(lift + Vector2(-1, -1), 1.4, Color.WHITE)
 			draw_line(lift - s * 4.0, lift - s * 11.0, Color(color, 0.4), 3.0)
 	# sombra no chão
-	draw_circle(Vector2.ZERO, 2.0, Color(0, 0, 0, 0.25))
+	draw_circle(ground, 2.0, Color(0, 0, 0, 0.25))

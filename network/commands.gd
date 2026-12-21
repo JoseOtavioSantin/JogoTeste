@@ -79,6 +79,8 @@ static func open_chest(dungeon_id: String, index: int) -> Dictionary:
 
 const CRAFT := "craft" ## fazer uma receita da bancada
 const TAKE_CHEST := "take_chest" ## pegar tudo de um baú construído
+const CHEST_PUT := "chest_put" ## guardar um espaço da mochila no baú
+const CHEST_TAKE := "chest_take" ## pegar um tipo de item do baú
 const SET_FILTER := "set_filter" ## escolher o item de um filtro
 const RESEARCH := "research" ## pesquisar uma tecnologia
 
@@ -89,6 +91,14 @@ static func craft(recipe: int) -> Dictionary:
 
 static func take_chest(tile: Vector2i) -> Dictionary:
 	return {"t": TAKE_CHEST, "tile": tile}
+
+
+static func chest_put(tile: Vector2i, slot: int) -> Dictionary:
+	return {"t": CHEST_PUT, "tile": tile, "slot": slot}
+
+
+static func chest_take(tile: Vector2i, item: int) -> Dictionary:
+	return {"t": CHEST_TAKE, "tile": tile, "item": item}
 
 
 static func set_filter(tile: Vector2i, item: int) -> Dictionary:

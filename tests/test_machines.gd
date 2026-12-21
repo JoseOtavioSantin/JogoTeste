@@ -17,6 +17,8 @@ func _run(sim, ticks: int) -> void:
 func _place(sim, type: int, at: Vector2i, rot := 0):
 	# sem checar terreno (o teste não carrega o mapa); longe do acampamento
 	var b = sim.place(type, at + Vector2i(100, 100), rot)
+	if b is StorageChest:
+		b.accept_all = true # o baú de verdade não recebe de esteira; aqui serve de destino
 	return b
 
 
@@ -105,3 +107,34 @@ func test_pesquisa_e_bancada(t) -> void:
 	t.check(game.submit_command(C.craft(cama)), "bancada não fez")
 	t.check(st.count_of(defs.Item.CAMA) == 1 and st.count_of(defs.Item.OSSO) == 0, "custo/produto errado")
 	t.check(game.sim.storage.get(defs.Item.MINERIO_COBRE, 0) == 0, "não gastou do acampamento")
+
+
+## Baú é depósito: guarda da mochila, devolve para a mochila, não pega da esteira.
+func test_bau_deposito(t) -> void:
+	var defs: Node = t.defs
+	var game: Node = t.game
+	game.start_world(56)
+	var cmds = load("res://network/commands.gd")
+	var st = game.get_or_create_player(1)
+	var o := Vector2i(st.grid_pos.round()) + Vector2i(2, 0)
+	var chest = game.sim.place(defs.Building.BAU, o, 0)
+	t.check(chest != null, "não pôs o baú")
+	if chest == null:
+		return
+	t.check(not chest.accept_item(game.sim, defs.Item.CARVAO, o + Vector2i(-1, 0)), "baú aceitou item de esteira")
+	st.add_item(defs.Item.MINERIO_FERRO, 30)
+	var slot := -1
+	for i in st.slot_item.size():
+		if st.slot_item[i] == defs.Item.MINERIO_FERRO:
+			slot = i
+	var before := 30
+	t.check(game.submit_command(cmds.chest_put(o, slot)), "não guardou")
+	t.check(chest.items.get(defs.Item.MINERIO_FERRO, 0) == 30, "baú não tem os 30 minérios: %s" % chest.items)
+	t.check(st.slot_item[slot] == defs.Item.NONE, "o espaço da mochila não esvaziou")
+	t.check(game.submit_command(cmds.chest_take(o, defs.Item.MINERIO_FERRO)), "não pegou")
+	t.check(chest.items.is_empty(), "baú não esvaziou")
+	var have := 0
+	for i in st.slot_item.size():
+		if st.slot_item[i] == defs.Item.MINERIO_FERRO:
+			have += st.slot_count[i]
+	t.check(have == before, "voltaram %d de %d" % [have, before])

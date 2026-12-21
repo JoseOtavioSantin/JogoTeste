@@ -5,7 +5,7 @@
   "detail": 3,
   "frame_h": 160,
   "frame_w": 192,
-  "origem": "Personagem/portal.jpg (limpo por tools/limpar_fundo.gd)",
+  "origem": "Personagem/portal.jpg (limpo por tools/limpar_fundo.gd )",
   "rows": 1,
   "rows_order": [
     "baixo",

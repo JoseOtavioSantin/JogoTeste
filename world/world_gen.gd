@@ -64,6 +64,24 @@ func _init(seed_value: int) -> void:
 		k += 1
 
 
+## Biomas grandes (mundos criados a partir da versão 19): manchas bem maiores
+## de cada bioma. Mundos antigos ficam com o tamanho antigo (o terreno é
+## refeito pela semente; mudar o tamanho mexeria no que já foi construído).
+var big_biomes := false
+
+
+func set_big_biomes(on: bool) -> void:
+	big_biomes = on
+	if on:
+		_setup(_biome_noise, 1, 0.0032, 2)
+		_setup(_forest_noise, 7, 0.009, 2)
+		_setup(_climate_noise, 8, 0.002, 2)
+	else:
+		_setup(_biome_noise, 1, 0.006, 3)
+		_setup(_forest_noise, 7, 0.02, 3)
+		_setup(_climate_noise, 8, 0.0035, 2)
+
+
 ## Cada ruído recebe uma seed diferente derivada da seed do mundo.
 func _setup(n: FastNoiseLite, salt: int, freq: float, octaves: int) -> void:
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH

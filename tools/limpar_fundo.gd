@@ -10,6 +10,8 @@ extends SceneTree
 ##   godot --headless --path . -s res://tools/limpar_fundo.gd -- <entrada> <saida.png> [linhas] [colunas] [espelhar]
 ##   (espelhar = 1 para refazer a linha "direita")
 ##   Depois, quadros para copiar: "0,3=0,1e" (o 0,1 espelhado vai para o 0,3).
+##   "sombra" = também apaga a sombra que a IA pinta no tom do fundo (cuidado:
+##   come partes do desenho que tenham esse mesmo tom).
 
 const FLOOD_DIST := 60.0 ## fundo ligado à borda: até esta distância de cor
 const GLOBAL_DIST := 35.0 ## fundo solto (entre as pernas etc.): bem parecido
@@ -31,6 +33,7 @@ func _init() -> void:
 	var rows := int(args[2]) if args.size() > 2 else 4
 	var cols := int(args[3]) if args.size() > 3 else 4
 	var mirror := args.size() > 4 and args[4] == "1"
+	var shadow := args.has("sombra")
 	var w := img.get_width()
 	var h := img.get_height()
 	var bg := _border_color(img)
@@ -63,6 +66,30 @@ func _init() -> void:
 		for x in w:
 			if is_bg[y * w + x] == 1 or _dist(img.get_pixel(x, y), bg) < GLOBAL_DIST:
 				img.set_pixel(x, y, MAGENTA)
+				is_bg[y * w + x] = 1
+	# Franja e "sombra": na borda do desenho sobra uma mistura com o fundo, e a
+	# IA ainda pinta uma sombra no tom do fundo (vinho escuro). Preenche a partir
+	# do fundo tudo que puxa para a cor ou para o TOM do fundo (tom raro na arte).
+	var front: Array[int] = []
+	if not shadow:
+		is_bg = PackedByteArray() # nada a espalhar
+	for i in is_bg.size():
+		if is_bg[i] == 1:
+			front.append(i)
+	while not front.is_empty():
+		var i: int = front.pop_back()
+		var x := i % w
+		var y := i / w
+		for n in [i - 1 if x > 0 else -1, i + 1 if x < w - 1 else -1, i - w if y > 0 else -1, i + w if y < h - 1 else -1]:
+			if n < 0 or is_bg[n] == 1:
+				continue
+			var c := img.get_pixel(n % w, n / w)
+			var dh := absf(c.h - bg.h)
+			dh = minf(dh, 1.0 - dh)
+			if _dist(c, bg) < FLOOD_DIST * 1.7 or (dh < 0.05 and c.s > 0.4 and bg.s > 0.4):
+				is_bg[n] = 1
+				img.set_pixel(n % w, n / w, MAGENTA)
+				front.append(n)
 	var cw := w / cols
 	var ch := h / rows
 	if mirror and rows >= 4:
@@ -73,6 +100,8 @@ func _init() -> void:
 	# Copiar quadro: "linha,coluna=linha,coluna" (+ "e" no fim = espelhado),
 	# ex.: 0,3=0,1e põe no quadro 0,3 o 0,1 espelhado.
 	for extra in args.slice(5):
+		if extra == "sombra":
+			continue
 		var parts: PackedStringArray = extra.trim_suffix("e").split("=")
 		var dst := parts[0].split(",")
 		var src := parts[1].split(",")
