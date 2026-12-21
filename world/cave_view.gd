@@ -59,6 +59,11 @@ uniform sampler2D wall_tex : repeat_enable, filter_linear_mipmap;
 uniform float floor_tiles = 7.0;
 uniform float wall_px = 128.0;
 uniform float wall_h = 24.0;
+uniform bool world_tex = false;
+uniform sampler2DArray world_floor : repeat_enable, filter_linear_mipmap;
+uniform sampler2DArray world_wall : repeat_enable, filter_linear_mipmap;
+uniform float world_tiles = 5.0;
+uniform float world_wall_px = 96.0;
 varying float row_y;
 varying vec2 world_pos;
 void vertex() {
@@ -67,12 +72,26 @@ void vertex() {
 }
 void fragment() {
 	vec4 raw = texture(TEXTURE, UV);
-	if (use_tex && raw.a > 0.01) {
-		vec3 k = raw.rgb / raw.a;
+	if (raw.a > 0.01) {
+		// cor sem dividir pelo alfa: na borda do tile (alfa baixo) a chave continua certa
+		vec3 k = raw.rgb;
 		if (k.g < 0.04 && k.b > 0.2) {
+			vec2 g = vec2(world_pos.x / 16.0 + world_pos.y / 8.0, world_pos.y / 8.0 - world_pos.x / 16.0) * 0.5;
+			if (k.b > 0.83 && k.r < 0.9) {
+				// chão do mundo de fora (TileArt.floor_key)
+				if (world_tex)
+					COLOR.rgb = texture(world_floor, vec3(g / world_tiles, floor(k.r * 16.0))).rgb;
+			} else if (k.b > 0.40 && k.b < 0.60) {
+				// lateral de rochedo/montanha (TileArt.wall_key): R = luz da face
+				if (world_tex)
+					COLOR.rgb = texture(world_wall, vec3(world_pos / world_wall_px, round((k.b - 0.42) / 0.04))).rgb * (0.35 + k.r * 1.15);
+			} else if (!use_tex) {
+				// quina onde a chave do topo se mistura com a da lateral: linha escura
+				if (world_tex)
+					COLOR.rgb = vec3(0.13, 0.12, 0.14);
+			} else {
 			vec3 t;
 			if (k.b > 0.83) {
-				vec2 g = vec2(world_pos.x / 16.0 + world_pos.y / 8.0, world_pos.y / 8.0 - world_pos.x / 16.0) * 0.5;
 				t = texture(floor_tex, g / floor_tiles).rgb;
 			} else {
 				float fv = k.r;
@@ -83,6 +102,7 @@ void fragment() {
 				t *= mix(1.25, 1.0, smoothstep(0.0, 0.06, fv));
 			}
 			COLOR.rgb = t;
+			}
 		}
 	}
 	// Água e lava (marcadas no alfa pelo TileArt): brilho que corre / pulsa.
@@ -111,6 +131,15 @@ func _ready() -> void:
 	chunks.object_layer.material = _xray
 	_ground_mat.shader = sh # mesmo shader, sem raio-x: só a textura do chão
 	chunks.ground_layer.material = _ground_mat
+	chunks.roof_layer.material = _ground_mat # o teto da caverna usa a mesma pedra
+	# Texturas do mundo de fora (assets/terrain), se houver.
+	var floors := _terrain_array(TileArt.FLOOR_TEXTURES)
+	var walls := _terrain_array(TileArt.WALL_TEXTURES)
+	for m: ShaderMaterial in [_xray, _ground_mat]:
+		m.set_shader_parameter("world_tex", floors != null and walls != null)
+		m.set_shader_parameter("world_floor", floors)
+		m.set_shader_parameter("world_wall", walls)
+		m.set_shader_parameter("world_tiles", TileArt.WORLD_TILES)
 	var tex := _radial_texture(256)
 	_dark.color = Color.WHITE
 	_dark.visible = false
@@ -272,6 +301,35 @@ func _set_theme_textures(theme: int) -> void:
 		m.set_shader_parameter("floor_tex", floor_tex)
 		m.set_shader_parameter("wall_tex", wall_tex)
 		m.set_shader_parameter("wall_h", float(Defs.GROUND_INFO[DungeonLayouts.theme_info(maxi(theme, 0))["wall"]]["height"] * Defs.LEVEL_HEIGHT))
+
+
+## Junta as texturas do terreno (assets/terrain/<nome>.jpeg) numa só, na ordem
+## da lista (o índice é o da cor-chave do TileArt). Arquivo que falta vira
+## cinza (o TileArt nem usa a chave dele). null se não houver nenhum.
+static func _terrain_array(names: Array[String]) -> Texture2DArray:
+	const SIZE := 512
+	var images: Array[Image] = []
+	var any := false
+	for n in names:
+		var img: Image
+		if TileArt.terrain_tex_exists(n):
+			img = (load(TileArt.TERRAIN_DIR + n + ".jpeg") as Texture2D).get_image()
+			if img.is_compressed():
+				img.decompress()
+			any = true
+		else:
+			img = Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0.5, 0.5, 0.5))
+		img.convert(Image.FORMAT_RGBA8)
+		img.clear_mipmaps()
+		img.resize(SIZE, SIZE, Image.INTERPOLATE_LANCZOS)
+		img.generate_mipmaps()
+		images.append(img)
+	if not any:
+		return null
+	var arr := Texture2DArray.new()
+	arr.create_from_images(images)
+	return arr
 
 
 ## Textura de um terreno (Defs.GROUND_INFO "texture"), com mipmaps.

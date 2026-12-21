@@ -19,7 +19,7 @@ extends RefCounted
 ## user://tile_cache. Mude ART_VERSION sempre que alterar algum desenho.
 
 const K := 3
-const ART_VERSION := 21
+const ART_VERSION := 24
 ## Marcas no alfa (o shader do chão anima): água e lava.
 const WATER_ALPHA := 0.97
 const LAVA_ALPHA := 0.94
@@ -43,6 +43,81 @@ const SEP := 4 # pixels de imagem entre células: com mipmaps, uma não "vaza" n
 
 const CACHE_DIR := "user://tile_cache"
 const NONE := Color(0, 0, 0, 0)
+
+# --- Texturas do usuário no mundo de fora (assets/terrain) -------------------
+# O atlas pinta uma cor-chave e o shader do CaveView troca pela textura, presa
+# à posição no mundo (contínua de um tile para o outro). Sem o arquivo, o
+# terreno continua desenhado em código.
+#   chão:   G = 0, B = 1, R = (índice + 0.5) / 16  (masmorra usa R = 1)
+#   parede: G = 0, B = 0.42 + índice * 0.04, R = luz da face (0..1)
+const TERRAIN_DIR := "res://assets/terrain/"
+const FLOOR_TEXTURES: Array[String] = ["grama", "terra", "rocha", "lama", "caverna", "areia", "floresta", "neve", "gelo"]
+const WALL_TEXTURES: Array[String] = ["rochedo", "caverna_parede", "arenito", "rocha_neve"]
+const FLOOR_TEX := {
+	Defs.Ground.PLANALTO_GRAMA: "grama", Defs.Ground.PLANALTO_TERRA: "terra", Defs.Ground.PLANALTO_ROCHA: "rocha",
+	Defs.Ground.PANTANO_LAMA: "lama", Defs.Ground.CAVERNA_CHAO: "caverna", Defs.Ground.AREIA: "areia",
+	Defs.Ground.FLORESTA_CHAO: "floresta", Defs.Ground.NEVE: "neve", Defs.Ground.GELO: "gelo",
+}
+## Bloco -> [textura das laterais, textura do chão usada no topo].
+const BLOCK_TEX := {
+	Defs.Ground.PLANALTO_PAREDE: ["rochedo", "rocha"], Defs.Ground.MONTANHA: ["rochedo", "rocha"],
+	Defs.Ground.MONTANHA_ALTA: ["rochedo", "rocha"], Defs.Ground.CAVERNA_PAREDE: ["caverna_parede", "caverna"],
+	Defs.Ground.ARENITO: ["arenito", "areia"], Defs.Ground.ROCHA_GELADA: ["rocha_neve", "neve"],
+	Defs.Ground.PICO_NEVADO: ["rocha_neve", "neve"],
+}
+
+
+static func terrain_tex_exists(name: String) -> bool:
+	return ResourceLoader.exists(TERRAIN_DIR + name + ".jpeg")
+
+
+## Tiles do chão por repetição da textura (o shader do CaveView usa o mesmo).
+const WORLD_TILES := 5.0
+const TERRAIN_SIZE := 512
+static var _img_cache := {}
+
+
+## Textura do terreno como Image (TERRAIN_SIZE², RGBA8, sem mipmaps).
+static func terrain_image(name: String) -> Image:
+	if not _img_cache.has(name):
+		var img := (load(TERRAIN_DIR + name + ".jpeg") as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		img.clear_mipmaps()
+		img.resize(TERRAIN_SIZE, TERRAIN_SIZE, Image.INTERPOLATE_LANCZOS)
+		_img_cache[name] = img
+	return _img_cache[name]
+
+
+## Pinta a textura do chão direto no losango (tiles de minério: o minério por
+## cima não pode se misturar com a cor-chave). Mesma projeção do shader.
+static func _paint_textured_floor(cv: Cv, name: String, v: int) -> void:
+	var tex := terrain_image(name)
+	var s := TERRAIN_SIZE / WORLD_TILES
+	var off := Vector2(v * 1.37 + 0.31, v * 2.11 + 0.73)
+	cv.fill(-17, -9, 17, 9, func(x: float, y: float) -> Color:
+		if absf(x) / 16.0 + absf(y) / 8.0 > 1.04:
+			return NONE
+		var u := (x / 32.0 + y / 16.0 + off.x) * s
+		var w := (y / 16.0 - x / 32.0 + off.y) * s
+		return tex.get_pixel(posmod(int(u), TERRAIN_SIZE), posmod(int(w), TERRAIN_SIZE)))
+
+
+## Índice da textura de chão deste terreno (-1 = desenhado em código).
+static func floor_tex_index(ground: int) -> int:
+	var name: String = FLOOR_TEX.get(ground, "")
+	return FLOOR_TEXTURES.find(name) if name != "" and terrain_tex_exists(name) else -1
+
+
+## Cor-chave do chão com textura de índice i.
+static func floor_key(i: int) -> Color:
+	return Color((i + 0.5) / 16.0, 0.0, 1.0)
+
+
+## Cor-chave da lateral de parede com textura i e luz t (0..1).
+static func wall_key(i: int, t: float) -> Color:
+	return Color(clampf(t, 0.0, 1.0), 0.0, 0.42 + i * 0.04)
 
 ## Luz vindo de cima-esquerda (x para a direita, y para baixo, z para a tela).
 static var LIGHT := Vector3(-0.55, -0.6, 0.58).normalized()
@@ -401,12 +476,20 @@ static func _paint_flat(img: Image, cell: Vector2i) -> void:
 			if Defs.GROUND_INFO[id]["solid"]:
 				continue
 			var base_img := img.get_region(Rect2i(base_o, cell))
+			var tex_i := floor_tex_index(id)
 			for ore: int in Defs.ORE_INFO:
 				var o := _cell_origin(Vector2i(col, ore), cell)
-				img.blit_rect(base_img, Rect2i(Vector2i.ZERO, cell), o)
 				var rng := RandomNumberGenerator.new()
 				rng.seed = ore * 977 + v * 31 + id * 7
-				_paint_ore(Cv.new(img, o, cell), ore, rng)
+				if tex_i < 0:
+					img.blit_rect(base_img, Rect2i(Vector2i.ZERO, cell), o)
+					_paint_ore(Cv.new(img, o, cell), ore, rng)
+					continue
+				# Chão com textura: a textura vai pintada no tile e o minério por
+				# cima (misturado à cor-chave, o shader não a reconheceria).
+				var ocv := Cv.new(img, o, cell)
+				_paint_textured_floor(ocv, FLOOR_TEXTURES[tex_i], v)
+				_paint_ore(ocv, ore, rng)
 
 	# Névoa: losango preto um pouco MAIOR que o tile, para não sobrar fresta.
 	var fog := Cv.new(img, _cell_origin(Vector2i(0, ROW_FOG), cell), cell)
@@ -419,6 +502,13 @@ static func _paint_ground(cv: Cv, id: int, v: int) -> void:
 	var info: Dictionary = Defs.GROUND_INFO[id]
 	if info.has("style") or info.get("liquid", false) or id == Defs.Ground.PONTE:
 		_paint_dg_ground(cv, id, v) # masmorras
+		return
+	var tex_i := floor_tex_index(id)
+	if tex_i >= 0 and not info["solid"]:
+		# Textura do usuário: cor-chave que o shader troca (CaveView).
+		var key := floor_key(tex_i)
+		cv.fill(-17, -9, 17, 9, func(x: float, y: float) -> Color:
+			return NONE if absf(x) / 16.0 + absf(y) / 8.0 > 1.04 else key)
 		return
 	var base: Color = info["color"]
 	var solid: bool = info["solid"]
@@ -703,6 +793,15 @@ static func _paint_block(cv: Cv, id: int, v: int, lip := 0.0) -> void:
 	var grain := _noise(id * 31 + 1, 0.6)
 	var moss := _noise(id * 31 + 2, 0.18)
 	var lh := float(Defs.LEVEL_HEIGHT)
+	# Texturas do usuário (laterais e topo), se existirem.
+	var wall_i := -1
+	var top_i := -1
+	if BLOCK_TEX.has(id):
+		var names: Array = BLOCK_TEX[id]
+		if terrain_tex_exists(names[0]):
+			wall_i = WALL_TEXTURES.find(names[0])
+		if terrain_tex_exists(names[1]):
+			top_i = FLOOR_TEXTURES.find(names[1])
 
 	# Laterais
 	cv.fill(-16, -hgt - 0.5, 16, 8.5, func(x: float, y: float) -> Color:
@@ -719,6 +818,15 @@ static func _paint_block(cv: Cv, id: int, v: int, lip := 0.0) -> void:
 				return TileArt._ramp(side_pal, 0.12)
 		var left := x < 0.0
 		var t := 0.55 if left else 0.3
+		if wall_i >= 0:
+			# só a luz: o desenho da pedra vem da textura
+			if fv < 0.45:
+				t += 0.18
+			if fv > hgt - 1.6:
+				t -= 0.14
+			if absf(x) < 0.4:
+				t += 0.12
+			return TileArt.wall_key(wall_i, t)
 		var f := facets.get_noise_2d(x * 1.2 + (0.0 if left else 50.0) + v * 37.0, fv * 1.6)
 		t += f * 0.17 + grain.get_noise_2d(x * 2.0, fv * 4.0) * 0.06
 		if fmod(fv, lh) > lh - 0.55:
@@ -734,6 +842,11 @@ static func _paint_block(cv: Cv, id: int, v: int, lip := 0.0) -> void:
 		return TileArt._ramp(side_pal, t))
 
 	# Face de cima (sem borda clara: topos vizinhos se emendam sem grade)
+	if top_i >= 0:
+		var key := floor_key(top_i)
+		cv.fill(-17.5, -hgt - 9.0, 17.5, -hgt + 9.0, func(x: float, y: float) -> Color:
+			return NONE if absf(x) / 16.0 + absf(y + hgt) / 8.0 > 1.07 else key)
+		return
 	var vseed := v * 977
 	cv.fill(-17.5, -hgt - 9.0, 17.5, -hgt + 9.0, func(x: float, y: float) -> Color:
 		var d := absf(x) / 16.0 + absf(y + hgt) / 8.0
