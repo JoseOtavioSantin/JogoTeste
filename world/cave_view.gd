@@ -64,7 +64,19 @@ uniform sampler2DArray world_floor : repeat_enable, filter_linear_mipmap;
 uniform sampler2DArray world_wall : repeat_enable, filter_linear_mipmap;
 uniform float world_tiles = 5.0;
 uniform float world_wall_px = 96.0;
+uniform bool macro_tint = false;
 varying float row_y;
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 varying vec2 world_pos;
 void vertex() {
 	row_y = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).y;
@@ -116,6 +128,14 @@ void fragment() {
 		COLOR.rgb *= 0.9 + 0.3 * h;
 		COLOR.a = 1.0;
 	}
+	// Chão: manchas grandes mais claras/escuras e áreas mais secas (amareladas),
+	// para não parecer um tabuleiro de tiles iguais.
+	if (macro_tint) {
+		float n = vnoise(world_pos / 340.0) * 0.65 + vnoise(world_pos / 110.0 + 17.0) * 0.35;
+		COLOR.rgb *= mix(0.85, 1.1, n);
+		float dry = smoothstep(0.58, 0.9, vnoise(world_pos / 520.0 + 41.0));
+		COLOR.rgb = mix(COLOR.rgb, COLOR.rgb * vec3(1.07, 1.02, 0.82), dry * 0.75);
+	}
 	float front = step(player_pos.y + 0.5, row_y);
 	vec2 d = (world_pos - (player_pos + vec2(0.0, -4.0))) * vec2(0.75, 1.0);
 	float hole = 1.0 - smoothstep(radius * 0.55, radius, length(d));
@@ -132,6 +152,9 @@ func _ready() -> void:
 	_ground_mat.shader = sh # mesmo shader, sem raio-x: só a textura do chão
 	chunks.ground_layer.material = _ground_mat
 	chunks.roof_layer.material = _ground_mat # o teto da caverna usa a mesma pedra
+	_ground_mat.set_shader_parameter("macro_tint", true)
+	for l in chunks.blend_layers: # transições: mesmas manchas de cor do chão
+		l.material = _ground_mat
 	# Texturas do mundo de fora (assets/terrain), se houver.
 	var floors := _terrain_array(TileArt.FLOOR_TEXTURES)
 	var walls := _terrain_array(TileArt.WALL_TEXTURES)

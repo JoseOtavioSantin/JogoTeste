@@ -262,6 +262,8 @@ func feature_at(x: int, y: int, b: int, g: int, o: int) -> int:
 			return Defs.Feature.ARBUSTO
 		if r < 0.45:
 			return Defs.Feature.COGUMELO
+		if r < 0.6:
+			return Defs.Feature.GRAMA_ALTA
 		return Defs.Feature.NONE
 
 	if g == Defs.Ground.CAVERNA_CHAO:
@@ -298,6 +300,14 @@ func feature_at(x: int, y: int, b: int, g: int, o: int) -> int:
 		return Defs.Feature.PEDRINHAS
 	if r < 0.1 and g == Defs.Ground.PLANALTO_GRAMA:
 		return Defs.Feature.ARBUSTO
+	# Enfeites baixos: capim e flores em manchas (ruído de floresta = mais úmido).
+	if g == Defs.Ground.PLANALTO_GRAMA:
+		if r < 0.2 + forest * 0.15:
+			return Defs.Feature.GRAMA_ALTA
+		if r < 0.27 + forest * 0.1 and _rand(x >> 3, y >> 3, 9) < 0.55:
+			return Defs.Feature.FLORES # flores aparecem em canteiros, não espalhadas
+	elif g == Defs.Ground.PLANALTO_ROCHA and r < 0.08:
+		return Defs.Feature.GRAMA_ALTA
 	return Defs.Feature.NONE
 
 

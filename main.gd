@@ -35,7 +35,7 @@ func _ready() -> void:
 	add_child(world)
 
 	chunks.name = "ChunkManager"
-	chunks.setup(tileset)
+	chunks.setup(tileset, TerrainBlend.build_tileset()) # + transições entre terrenos
 	world.add_child(chunks)
 	Game.chunks = chunks
 

@@ -305,6 +305,8 @@ enum Feature {
 	CR_TEIA, CR_ENTULHO, CR_GRADE, CR_CANDELABRO,
 	# biomas distantes e ruínas
 	CACTO, CRANIO, ARVORE_GRANDE, TOCO, PINHEIRO_NEVE, RUINA_PILAR, RUINA_MURO, RELICARIO, RELICARIO_ABERTO,
+	# enfeites baixos do chão (não bloqueiam; somem embaixo de construções)
+	FLORES, GRAMA_ALTA,
 }
 
 const FEATURE_INFO := {
@@ -351,6 +353,8 @@ const FEATURE_INFO := {
 	Feature.RUINA_MURO: {"name": "Muro em ruínas", "solid": true},
 	Feature.RELICARIO: {"name": "Relicário", "solid": true},
 	Feature.RELICARIO_ABERTO: {"name": "Relicário aberto", "solid": true},
+	Feature.FLORES: {"name": "Flores", "solid": false},
+	Feature.GRAMA_ALTA: {"name": "Capim", "solid": false},
 }
 
 

@@ -30,14 +30,31 @@ var roof_layer := TileMapLayer.new()
 ## Breu sobre o lado de fora quando se está dentro da caverna (CaveView).
 var void_layer := TileMapLayer.new()
 
+## Transições entre terrenos e sombra ao pé das paredes (TerrainBlend).
+var blend_layers: Array[TileMapLayer] = []
+var shade_layer := TileMapLayer.new()
+
 ## Debug (F4): desenha objetos mesmo sob a névoa.
 var reveal_all := false
 
 
-func setup(tileset: TileSet) -> void:
+func setup(tileset: TileSet, blend_tileset: TileSet = null) -> void:
 	ground_layer.name = "Chao"
 	TileArt.setup_layer(ground_layer, tileset) # arte em alta resolução: escala 1/K
 	add_child(ground_layer)
+
+	# Transições entre terrenos (2 invasores por tile) e sombra das paredes:
+	# logo acima do chão, embaixo de esteiras e de tudo o mais.
+	if blend_tileset:
+		for i in 2:
+			var l := TileMapLayer.new()
+			l.name = "Transicao%d" % (i + 1)
+			TileArt.setup_layer(l, blend_tileset)
+			add_child(l)
+			blend_layers.append(l)
+		shade_layer.name = "SombraParedes"
+		TileArt.setup_layer(shade_layer, blend_tileset)
+		add_child(shade_layer)
 
 	y_root.name = "YSort"
 	y_root.y_sort_enabled = true
@@ -108,6 +125,14 @@ func _load_chunk(coord: Vector2i) -> void:
 	loaded[coord] = c
 	for i in Chunk.SIZE * Chunk.SIZE:
 		_draw_tile(c, i)
+	# A borda dos chunks vizinhos já carregados agora conhece este: refaz as
+	# transições dela (e a deste chunk olhou para os vizinhos ao desenhar).
+	if not blend_layers.is_empty():
+		var o := coord * Chunk.SIZE
+		for k in range(-1, Chunk.SIZE + 1):
+			for t: Vector2i in [o + Vector2i(k, -1), o + Vector2i(k, Chunk.SIZE), o + Vector2i(-1, k), o + Vector2i(Chunk.SIZE, k)]:
+				if loaded.has(Game.tile_to_chunk(t)):
+					_draw_blend(t)
 	chunk_loaded.emit(coord)
 
 
@@ -119,6 +144,9 @@ func _unload_chunk(coord: Vector2i) -> void:
 			ground_layer.erase_cell(t)
 			object_layer.erase_cell(t)
 			roof_layer.erase_cell(t)
+			for l in blend_layers:
+				l.erase_cell(t)
+			shade_layer.erase_cell(t)
 	loaded.erase(coord)
 	chunk_unloaded.emit(coord)
 
@@ -133,6 +161,52 @@ func _draw_tile(c: Chunk, i: int) -> void:
 	var tile := c.origin_tile() + Vector2i(i % Chunk.SIZE, i / Chunk.SIZE)
 	ground_layer.set_cell(tile, TileArt.SRC_FLAT, TileArt.ground_coords(c.ground[i], c.ore[i], tile))
 	_draw_object(c, i, tile)
+	if not blend_layers.is_empty():
+		_draw_blend(tile)
+
+
+## Transições e sombra de um tile, olhando os 8 vizinhos (os de chunks não
+## carregados contam como iguais a ele; a borda é refeita quando carregam).
+func _draw_blend(tile: Vector2i) -> void:
+	var g := get_ground(tile)
+	for l in blend_layers:
+		l.erase_cell(tile)
+	shade_layer.erase_cell(tile)
+	if g < 0 or Defs.GROUND_INFO[g]["solid"] or Defs.GROUND_INFO[g].has("style"):
+		return
+	var my_p := TerrainBlend.priority(g)
+	var no_blend := my_p < 0 or get_ore(tile) > 0 # minério fica legível
+	var invaders: Dictionary[int, Vector2i] = {} # terreno -> (lados, cantos)
+	var walls := Vector2i.ZERO
+	for k in 8:
+		var off: Vector2i = TerrainBlend.EDGE_OFFSETS[k] if k < 4 else TerrainBlend.CORNER_OFFSETS[k - 4]
+		var ng := get_ground(tile + off)
+		if ng < 0:
+			continue
+		var bit := 1 << (k % 4)
+		var info: Dictionary = Defs.GROUND_INFO[ng]
+		if info["height"] > 0 and info["solid"] and not info.has("style"):
+			walls += Vector2i(bit, 0) if k < 4 else Vector2i(0, bit)
+			continue
+		if no_blend:
+			continue
+		var p := TerrainBlend.priority(ng)
+		if p > my_p:
+			var m: Vector2i = invaders.get(p, Vector2i.ZERO)
+			invaders[p] = m + (Vector2i(bit, 0) if k < 4 else Vector2i(0, bit))
+	if walls != Vector2i.ZERO:
+		var key := TerrainBlend.clean_key(walls.x, walls.y)
+		shade_layer.set_cell(tile, 0, TerrainBlend.coords(TerrainBlend.SHADE_ROW, key, tile))
+	if invaders.is_empty():
+		return
+	var order := invaders.keys()
+	order.sort()
+	order = order.slice(maxi(0, order.size() - blend_layers.size())) # os 2 mais fortes
+	for j in order.size():
+		var m: Vector2i = invaders[order[j]]
+		var key := TerrainBlend.clean_key(m.x, m.y)
+		if key != 0:
+			blend_layers[j].set_cell(tile, 0, TerrainBlend.coords(order[j], key, tile))
 
 
 ## Desenha a parede/objeto do tile, se ele estiver revelado.
@@ -176,6 +250,11 @@ func _on_tile_changed(tile: Vector2i) -> void:
 	var i := Chunk.index(c.to_local_tile(tile))
 	_apply_change(c, i, Game.changes[tile])
 	_draw_tile(c, i)
+	if not blend_layers.is_empty(): # vizinhos podem ganhar/perder transição
+		for k in 8:
+			var off: Vector2i = TerrainBlend.EDGE_OFFSETS[k] if k < 4 else TerrainBlend.CORNER_OFFSETS[k - 4]
+			if loaded.has(Game.tile_to_chunk(tile + off)):
+				_draw_blend(tile + off)
 
 
 # --- Consultas usadas pelo resto do jogo ------------------------------------

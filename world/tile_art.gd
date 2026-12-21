@@ -19,7 +19,7 @@ extends RefCounted
 ## user://tile_cache. Mude ART_VERSION sempre que alterar algum desenho.
 
 const K := 3
-const ART_VERSION := 25
+const ART_VERSION := 26
 ## Marcas no alfa (o shader do chão anima): água e lava.
 const WATER_ALPHA := 0.97
 const LAVA_ALPHA := 0.94
@@ -132,6 +132,10 @@ static var LIGHT := Vector3(-0.55, -0.6, 0.58).normalized()
 #  API usada pelo jogo
 # ===========================================================================
 
+## Atlas do chão do último build_tileset (usado pelo TerrainBlend).
+static var flat_image: Image
+
+
 static func build_tileset() -> TileSet:
 	var flat_cell := FLAT_SIZE * K
 	var tall_cell := TALL_SIZE * K
@@ -149,6 +153,7 @@ static func build_tileset() -> TileSet:
 		_paint_tall(tall, tall_cell)
 		_save_cache(tall, "tall")
 
+	flat_image = flat # as transições entre terrenos recortam deste atlas
 	var tileset := TileSet.new()
 	tileset.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
 	tileset.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
@@ -777,6 +782,8 @@ static func _paint_tall(img: Image, cell: Vector2i) -> void:
 				Defs.Feature.RUINA_MURO: _ruin_wall(cv, rng, v)
 				Defs.Feature.RELICARIO: _reliquary(cv, rng, false)
 				Defs.Feature.RELICARIO_ABERTO: _reliquary(cv, rng, true)
+				Defs.Feature.FLORES: _flowers(cv, rng, v)
+				Defs.Feature.GRAMA_ALTA: _tall_grass(cv, rng, v)
 
 
 ## Bloco isométrico (rochedo, montanha, parede de caverna): face de cima e
@@ -976,6 +983,45 @@ static func _bush(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
 			_disc(cv, p + Vector2(-0.2, -0.2), 0.22, Color("ff9a8a"))
 	cv.outline(Color("11261a"))
 	_shadow(cv, Vector2(1.0, 0.4), 8.5, 3.2)
+
+
+## Canteiro de flores: hastes finas com miolo claro (cor muda com a variação).
+static func _flowers(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	var colors: Array[Color] = [Color("e8c04a"), Color("f1ead6"), Color("b77fdc")]
+	var light: Array[Color] = [Color("fff1a8"), Color("ffffff"), Color("ecd6ff")]
+	var spots: Array[Vector2] = []
+	for i in rng.randi_range(5, 8):
+		spots.append(_spot(rng, 0.68))
+	spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
+	for p in spots:
+		var h := rng.randf_range(2.4, 4.4)
+		var top := p + Vector2(rng.randf_range(-0.6, 0.6), -h)
+		_stroke(cv, p, top, 0.45, Color("2c5226"), Color("5e8f3c"))
+		_stroke(cv, p + Vector2(0, -h * 0.4), p + Vector2(1.1, -h * 0.55), 0.4, Color("3a6a2e"), Color("6fa046")) # folhinha
+		var c: Color = colors[(v + int(p.x * 7.0)) % 3] if v == 0 else colors[v]
+		_disc(cv, top, 0.85, c.darkened(0.3))
+		_disc(cv, top + Vector2(-0.15, -0.2), 0.62, c)
+		_disc(cv, top + Vector2(-0.3, -0.35), 0.24, light[colors.find(c)])
+	cv.outline(Color("1f2e18"))
+	_shadow(cv, Vector2(0.6, 0.3), 5.0, 2.0, 0.22)
+
+
+## Touceira de capim alto: lâminas compridas que se abrem em leque
+## (a variação 2 é capim seco, amarelado).
+static func _tall_grass(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
+	var root := Color("2a4720") if v != 2 else Color("4a4a22")
+	var tip := Color("9ccb5e") if v != 2 else Color("d6c878")
+	for c in rng.randi_range(2, 3):
+		var p := _spot(rng, 0.5)
+		var blades: Array[Vector2] = []
+		for b in rng.randi_range(7, 10):
+			blades.append(Vector2(p.x + rng.randf_range(-1.8, 1.8), p.y + rng.randf_range(-0.3, 0.3)))
+		blades.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
+		for s in blades:
+			var length := rng.randf_range(3.6, 6.8)
+			var lean := (s.x - p.x) * 0.7 + rng.randf_range(-0.7, 0.7)
+			_stroke(cv, s, s + Vector2(lean, -length), 0.55, root, tip)
+	_shadow(cv, Vector2(0.6, 0.3), 6.0, 2.4, 0.25)
 
 
 static func _boulder(cv: Cv, rng: RandomNumberGenerator, v: int) -> void:
