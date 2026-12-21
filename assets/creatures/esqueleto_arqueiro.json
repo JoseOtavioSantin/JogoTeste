@@ -1,0 +1,17 @@
+{
+  "anchor_x": 37.5,
+  "anchor_y": 79.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 79,
+  "frame_w": 75,
+  "origem": "Personagem/esqueleto_arqueiro.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.718
+}

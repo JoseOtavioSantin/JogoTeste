@@ -1,0 +1,17 @@
+{
+  "anchor_x": 45.1,
+  "anchor_y": 78.0,
+  "cols": 4,
+  "detail": 3,
+  "frame_h": 78,
+  "frame_w": 90,
+  "origem": "Personagem/esqueleto.jpeg",
+  "rows": 4,
+  "rows_order": [
+    "baixo",
+    "cima",
+    "esquerda",
+    "direita"
+  ],
+  "scale": 2.769
+}
