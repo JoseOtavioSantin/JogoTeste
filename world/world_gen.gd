@@ -182,9 +182,12 @@ func ground_at(x: int, y: int, b: int) -> int:
 			if not near_spawn and _rock_noise.get_noise_2d(x, y) > 0.55:
 				return Defs.Ground.PLANALTO_PAREDE
 			# Chão: grama onde há "floresta", terra ou rocha no resto.
-			if _forest_noise.get_noise_2d(x, y) > 0.02:
+			# (coordenadas entortadas por um ruído: manchas de contorno mais solto)
+			var wx := float(x) + _tunnel_noise.get_noise_2d(x * 3.1, y * 3.1) * 3.0
+			var wy := float(y) + _chamber_noise.get_noise_2d(x * 3.1, y * 3.1) * 3.0
+			if _forest_noise.get_noise_2d(wx, wy) > 0.02:
 				return Defs.Ground.PLANALTO_GRAMA
-			if _detail_noise.get_noise_2d(x, y) > 0.2:
+			if _detail_noise.get_noise_2d(wx, wy) > 0.2:
 				return Defs.Ground.PLANALTO_TERRA
 			return Defs.Ground.PLANALTO_ROCHA
 

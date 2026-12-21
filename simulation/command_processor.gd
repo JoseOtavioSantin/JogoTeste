@@ -425,7 +425,7 @@ func _set_filter(cmd: Dictionary, peer_id: int) -> bool:
 	var b := Game.sim.building_at(cmd.get("tile", Vector2i.ZERO)) if Game.sim else null
 	if player == null or not (b is ItemFilter):
 		return false
-	if player.grid_pos.distance_to(b.grid_center()) > STATION_REACH:
+	if not _in_build_reach(player, b.grid_center()): # alcance de construir (colar uma cópia também escolhe o item)
 		return false
 	b.filter = int(cmd.get("item", Defs.Item.NONE))
 	return true

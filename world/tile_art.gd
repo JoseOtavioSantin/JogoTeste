@@ -134,6 +134,24 @@ static var LIGHT := Vector3(-0.55, -0.6, 0.58).normalized()
 
 ## Atlas do chão do último build_tileset (usado pelo TerrainBlend).
 static var flat_image: Image
+static var tall_atlas_size := Vector2i.ONE
+
+## Objetos que balançam com o vento (o resto fica parado).
+const SWAYING: Array[int] = [Defs.Feature.ARVORE, Defs.Feature.PINHEIRO, Defs.Feature.ARBUSTO,
+	Defs.Feature.ARVORE_PANTANO, Defs.Feature.JUNCO, Defs.Feature.ARVORE_GRANDE,
+	Defs.Feature.PINHEIRO_NEVE, Defs.Feature.FLORES, Defs.Feature.GRAMA_ALTA]
+
+
+## Bits dos objetos que balançam, em dois inteiros (objetos 0..29 e 30..59).
+static func sway_mask() -> Vector2i:
+	var m := Vector2i.ZERO
+	for f in SWAYING:
+		assert(f < 60, "Feature demais para a máscara do vento")
+		if f < 30:
+			m.x |= 1 << f
+		else:
+			m.y |= 1 << (f - 30)
+	return m
 
 
 static func build_tileset() -> TileSet:
@@ -154,6 +172,7 @@ static func build_tileset() -> TileSet:
 		_save_cache(tall, "tall")
 
 	flat_image = flat # as transições entre terrenos recortam deste atlas
+	tall_atlas_size = tall.get_size() # o vento (shader) acha a célula pelo UV
 	var tileset := TileSet.new()
 	tileset.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
 	tileset.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN

@@ -88,6 +88,7 @@ func _ready() -> void:
 	_hint_panel.add_child(_hint)
 
 	tool.selection_changed.connect(_on_selection)
+	tool.hint_changed.connect(_on_mode_hint)
 	Game.sim.storage_changed.connect(_refresh)
 	_on_selection(tool.selected)
 
@@ -134,7 +135,8 @@ func _on_selection(type: int) -> void:
 		b.queue_redraw()
 	_hint_panel.visible = type != Defs.Building.NONE
 	if type != Defs.Building.NONE:
-		_hint.text = "%s  ·  Clique: construir (arraste)  ·  R: girar  ·  Esc: cancelar  ·  P: trocar" % Defs.building_name(type)
+		var extra := "  ·  Shift+clique: esteira até aqui" if type == Defs.Building.ESTEIRA else ""
+		_hint.text = "%s  ·  Clique: construir (arraste)%s  ·  R: girar  ·  Ctrl+Z: desfazer  ·  Esc: cancelar" % [Defs.building_name(type), extra]
 		_hint_panel.reset_size()
 
 
@@ -221,3 +223,13 @@ class BuildButton extends Control:
 			var col := UiStyle.TEXT if (have >= need or Game.creative) else Color("ff7a6a")
 			UiStyle.draw_text(self, Vector2(x + 18, 41), str(need), 12, col)
 			x += 50.0
+
+
+## Dica dos modos copiar/colar da ferramenta ("" = volta ao normal).
+func _on_mode_hint(text: String) -> void:
+	if text == "":
+		_on_selection(tool.selected)
+		return
+	_hint.text = text
+	_hint_panel.visible = true
+	_hint_panel.reset_size()

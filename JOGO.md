@@ -26,7 +26,10 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | **E** | Interagir: guardar no acampamento, bancada, baú, filtro, teleporte, mascate, relicário, masmorras |
 | **T** | Pesquisa |
 | **P** | Tela de construção |
-| **R** | Girar a construção |
+| **R** | Girar a construção (ou a cópia, ao colar) |
+| **Shift + clique** (com esteira) | Traça sozinho as esteiras da última até o ponto clicado, desviando do que estiver no caminho (clicando numa máquina, a esteira entra nela) |
+| **Ctrl+Z** | Desfazer (construir, remover, girar; um arrasto inteiro volta de uma vez) |
+| **Ctrl+C** / **Ctrl+V** | Copiar: arraste um retângulo sobre as construções e clique para colar (filtros levam o item escolhido). Ctrl+V cola de novo |
 | **M** | Mapa (botão direito põe/tira uma marca) |
 | **Enter** | Conversa (no multijogador) |
 | **Esc** | Pausa: salvar, opções, abrir para a rede, sair |
@@ -59,6 +62,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 - **Tiles isométricos 2:1** (32x16), com alturas. O mundo carrega em **chunks de 32x32** conforme você anda.
 - **Névoa de guerra:** o que você já viu continua revelado.
 - **Dia e noite:** um dia dura 10 minutos. À noite tudo fica azulado, a tocha acende e os ataques são mais prováveis.
+- **Clima:** de vez em quando chove (céu cinza, chão molhado); na tundra vira nevasca e no deserto não chove. É igual para todos no multijogador. Cada bioma tem algo no ar: folhas na floresta, poeira no deserto, neve na tundra, névoa no pântano e vagalumes à noite. Árvores, capim e flores balançam com o vento. (No "modo leve" das opções, sem partículas.)
 
 | Bioma | Onde | Minérios | Bichos |
 |---|---|---|---|

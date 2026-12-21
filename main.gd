@@ -85,6 +85,13 @@ func _ready() -> void:
 	cave_view.world = world
 	add_child(cave_view)
 
+	# Clima e vida no ar: chuva, neve, folhas, poeira, névoa, vagalumes.
+	var ambient := AmbientFX.new()
+	ambient.name = "Clima"
+	ambient.player = player
+	ambient.cave_view = cave_view
+	world.add_child(ambient)
+
 	# Bichos espalhados pelo mapa (nascem com os chunks).
 	var spawner := CreatureSpawner.new()
 	spawner.name = "Bichos"

@@ -16,6 +16,7 @@ var player: Player
 var world: Node2D ## onde ficam o escurecimento e as luzes
 
 var inside := false
+var rain := 0.0 ## chuva onde o jogador está (AmbientFX): céu cinza e chão molhado
 var _amount := 0.0 # 0 = fora .. 1 = dentro
 var _dark := CanvasModulate.new()
 var _player_light := PointLight2D.new()
@@ -65,6 +66,17 @@ uniform sampler2DArray world_wall : repeat_enable, filter_linear_mipmap;
 uniform float world_tiles = 5.0;
 uniform float world_wall_px = 96.0;
 uniform bool macro_tint = false;
+uniform float wet = 0.0; // chuva: chão mais escuro e frio
+// Vento: objetos da linha de enfeites do atlas balançam (o pé fica parado).
+uniform bool wind = false;
+uniform vec2 atlas_px = vec2(1.0);
+uniform vec2 cell_px = vec2(120.0, 288.0);
+uniform float sep_px = 4.0;
+uniform int fvariants = 3;
+uniform int sway_lo = 0;
+uniform int sway_hi = 0;
+uniform float wind_px = 4.0; // deslocamento máximo no topo (pixels da imagem)
+varying vec4 vcolor;
 varying float row_y;
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -81,9 +93,29 @@ varying vec2 world_pos;
 void vertex() {
 	row_y = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).y;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	vcolor = COLOR;
 }
 void fragment() {
-	vec4 raw = texture(TEXTURE, UV);
+	vec2 uv = UV;
+	if (wind) {
+		vec2 px = UV * atlas_px;
+		vec2 pitch = cell_px + vec2(sep_px);
+		vec2 cell = floor((px - vec2(sep_px)) / pitch);
+		if (cell.y == 1.0) { // linha dos enfeites (TileArt.ROW_FEATURE)
+			int f = int(cell.x) / fvariants;
+			bool sw = f < 30 ? ((sway_lo >> f) & 1) == 1 : ((sway_hi >> (f - 30)) & 1) == 1;
+			if (sw) {
+				vec2 local = px - vec2(sep_px) - cell * pitch;
+				float above = max(cell_px.y * 0.5 - local.y, 0.0); // altura acima do pé (o pé fica no meio da célula)
+				float gust = 0.55 + 0.45 * sin(TIME * 0.37 + world_pos.x * 0.004 + world_pos.y * 0.003);
+				float s = sin(TIME * 1.8 + world_pos.x * 0.006 + world_pos.y * 0.004) * gust;
+				float x = clamp(local.x - s * min(above * 0.075, wind_px), 0.5, cell_px.x - 0.5);
+				uv.x = (sep_px + cell.x * pitch.x + x) / atlas_px.x;
+				COLOR = texture(TEXTURE, uv) * vcolor;
+			}
+		}
+	}
+	vec4 raw = texture(TEXTURE, uv);
 	if (raw.a > 0.01) {
 		// cor sem dividir pelo alfa: na borda do tile (alfa baixo) a chave continua certa
 		vec3 k = raw.rgb;
@@ -122,6 +154,11 @@ void fragment() {
 		float w = sin(TIME * 1.7 + world_pos.x * 0.21 + world_pos.y * 0.37) * sin(TIME * 1.1 - world_pos.x * 0.13 + world_pos.y * 0.29);
 		COLOR.rgb *= 1.0 + 0.10 * w;
 		COLOR.rgb += vec3(0.5, 0.7, 0.8) * smoothstep(0.82, 1.0, w) * 0.22;
+		// ondinhas finas que correm e reflexos que piscam
+		float r = sin(world_pos.x * 0.55 + world_pos.y * 1.1 - TIME * 2.3 + 3.0 * vnoise(world_pos / 24.0 + TIME * 0.2));
+		COLOR.rgb += vec3(0.55, 0.75, 0.85) * smoothstep(0.93, 1.0, r) * 0.16;
+		float glint = step(0.992, hash21(floor(world_pos / 2.0) + floor(TIME * 2.5)));
+		COLOR.rgb += vec3(0.8, 0.9, 1.0) * glint * 0.45;
 		COLOR.a = 1.0;
 	} else if (abs(raw.a - 0.94) < 0.008) {
 		float h = 0.5 + 0.5 * sin(TIME * 1.3 + world_pos.x * 0.09 - world_pos.y * 0.17);
@@ -135,6 +172,8 @@ void fragment() {
 		COLOR.rgb *= mix(0.85, 1.1, n);
 		float dry = smoothstep(0.58, 0.9, vnoise(world_pos / 520.0 + 41.0));
 		COLOR.rgb = mix(COLOR.rgb, COLOR.rgb * vec3(1.07, 1.02, 0.82), dry * 0.75);
+		// chuva: chão molhado (mais escuro, levemente azulado)
+		COLOR.rgb *= mix(vec3(1.0), vec3(0.8, 0.83, 0.9), wet);
 	}
 	float front = step(player_pos.y + 0.5, row_y);
 	vec2 d = (world_pos - (player_pos + vec2(0.0, -4.0))) * vec2(0.75, 1.0);
@@ -153,6 +192,16 @@ func _ready() -> void:
 	chunks.ground_layer.material = _ground_mat
 	chunks.roof_layer.material = _ground_mat # o teto da caverna usa a mesma pedra
 	_ground_mat.set_shader_parameter("macro_tint", true)
+	# Vento nos enfeites do mapa (árvores, capim, flores...).
+	var sway := TileArt.sway_mask()
+	_xray.set_shader_parameter("wind", true)
+	_xray.set_shader_parameter("atlas_px", Vector2(TileArt.tall_atlas_size))
+	_xray.set_shader_parameter("cell_px", Vector2(TileArt.TALL_SIZE * TileArt.K))
+	_xray.set_shader_parameter("sep_px", float(TileArt.SEP))
+	_xray.set_shader_parameter("fvariants", TileArt.FEATURE_VARIANTS)
+	_xray.set_shader_parameter("sway_lo", sway.x)
+	_xray.set_shader_parameter("sway_hi", sway.y)
+	_xray.set_shader_parameter("wind_px", 4.0 * TileArt.K)
 	for l in chunks.blend_layers: # transições: mesmas manchas de cor do chão
 		l.material = _ground_mat
 	# Texturas do mundo de fora (assets/terrain), se houver.
@@ -201,13 +250,14 @@ func _process(delta: float) -> void:
 	chunks.roof_layer.visible = _amount < 0.999
 	# Noite lá fora: tudo azulado e escuro (a tocha do jogador acende).
 	var night := Game.night_amount()
-	var outdoor := Color.WHITE.lerp(NIGHT, night)
-	_dark.visible = _amount > 0.001 or night > 0.001
+	var outdoor := Color.WHITE.lerp(Color(0.74, 0.77, 0.84), rain * 0.85).lerp(NIGHT, night)
+	_dark.visible = _amount > 0.001 or night > 0.001 or rain > 0.001
+	_ground_mat.set_shader_parameter("wet", rain)
 	_dark.color = outdoor.lerp(_dark_target, _amount)
 	var leve: bool = Settings.get_value("modo_leve")
 	if leve: # sem luzes: escuridão bem mais clara para ainda dar para ver
 		_dark.color = _dark.color.lerp(Color.WHITE, 0.55)
-	_player_light.enabled = _dark.visible and not leve
+	_player_light.enabled = _dark.visible and not leve and (_amount > 0.001 or night > 0.001)
 	_player_light.energy = 1.3 * maxf(_amount, night * 0.85)
 	_xray.set_shader_parameter("strength", _amount)
 	_xray.set_shader_parameter("player_pos", Game.grid_to_world(player.state.grid_pos))

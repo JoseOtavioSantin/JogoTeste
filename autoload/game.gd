@@ -311,3 +311,39 @@ func night_amount() -> float:
 	if p > 0.2 and p < 0.26:
 		return 1.0 - smoothstep(0.2, 0.26, p)
 	return 1.0
+
+
+# =============================================================================
+#  Clima (pelo tempo de jogo e pela seed: igual para todos no cooperativo)
+# =============================================================================
+
+const WEATHER_SLOT := 150.0 ## o tempo é sorteado a cada 2,5 min de jogo
+const RAIN_CHANCE := 0.22
+
+
+## 0 = tempo bom, 1 = chuva forte (no deserto não chove; na tundra vira nevasca).
+func rain_amount() -> float:
+	var slot := int(play_time / WEATHER_SLOT)
+	var f := fmod(play_time, WEATHER_SLOT) / WEATHER_SLOT
+	var now := _rain_slot(slot)
+	var prev := _rain_slot(slot - 1)
+	var next := _rain_slot(slot + 1)
+	# entra e sai devagar; chuvas seguidas emendam sem parar
+	var a := now
+	if f < 0.15:
+		a = lerpf(prev, now, smoothstep(0.0, 0.15, f)) if prev != now else now
+	elif f > 0.85:
+		a = lerpf(now, next, smoothstep(0.85, 1.0, f)) if next != now else now
+	return a
+
+
+func _rain_slot(slot: int) -> float:
+	if slot < 1: # o começo do mundo é sempre de tempo bom
+		return 0.0
+	var h := (slot * 73856093) ^ (world_seed * 19349663)
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	var r := float(absi(h) % 10000) / 10000.0
+	if r >= RAIN_CHANCE:
+		return 0.0
+	return 0.65 + 0.35 * (r / RAIN_CHANCE) # umas mais fortes que outras
