@@ -313,18 +313,18 @@ const FEATURE_INFO := {
 	Feature.ARVORE: {"name": "Árvore", "solid": true, "trunk": 0.2},
 	Feature.PINHEIRO: {"name": "Pinheiro", "solid": true, "trunk": 0.18},
 	Feature.ARBUSTO: {"name": "Arbusto", "solid": false},
-	Feature.PEDRA: {"name": "Rocha", "solid": true},
+	Feature.PEDRA: {"name": "Rocha", "solid": true, "trunk": 0.34},
 	Feature.PEDRINHAS: {"name": "Pedrinhas", "solid": false},
 	Feature.ARVORE_PANTANO: {"name": "Árvore do pântano", "solid": true, "trunk": 0.2},
 	Feature.JUNCO: {"name": "Juncos", "solid": false},
-	Feature.ESTALAGMITE: {"name": "Estalagmite", "solid": true},
+	Feature.ESTALAGMITE: {"name": "Estalagmite", "solid": true, "trunk": 0.24},
 	Feature.COGUMELO: {"name": "Cogumelos luminosos", "solid": false},
 	Feature.PILAR: {"name": "Pilar", "solid": true},
 	Feature.BRASEIRO: {"name": "Braseiro", "solid": true},
 	Feature.OSSOS: {"name": "Ossos", "solid": false},
 	Feature.BARRIL: {"name": "Barril", "solid": true},
-	Feature.CRISTAL_GRANDE: {"name": "Cristal", "solid": true},
-	Feature.CRISTAL_GELO: {"name": "Ponta de gelo", "solid": true},
+	Feature.CRISTAL_GRANDE: {"name": "Cristal", "solid": true, "trunk": 0.3},
+	Feature.CRISTAL_GELO: {"name": "Ponta de gelo", "solid": true, "trunk": 0.24},
 	Feature.VASO: {"name": "Vaso", "solid": true},
 	Feature.BRASEIRO_ROXO: {"name": "Braseiro sombrio", "solid": true},
 	# sprite: [folha, quadro, escala do quadro, subida em px]
@@ -378,7 +378,8 @@ func is_feature_solid(feature_id: int) -> bool:
 	return FEATURE_INFO.has(feature_id) and FEATURE_INFO[feature_id]["solid"]
 
 
-## Árvores e cactos: só o TRONCO bloqueia (raio em tiles, no meio do tile).
+## Árvores, cactos, pedras e cristais: só um círculo no meio do tile bloqueia
+## (o tronco, ou a pedra do tamanho do desenho; raio em tiles).
 ## 0 = não é tronco (bloqueia o tile inteiro, se for sólido).
 func trunk_radius(feature_id: int) -> float:
 	return FEATURE_INFO[feature_id].get("trunk", 0.0) if FEATURE_INFO.has(feature_id) else 0.0
