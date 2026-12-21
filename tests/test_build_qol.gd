@@ -106,6 +106,16 @@ func test_caminho_desfazer_copiar(t) -> void:
 		offs.append(e["off"])
 	t.check(offs.has(Vector2i(0, 0)) and offs.has(Vector2i(0, 1)), "girar a cópia deu %s" % [offs])
 	tool._set_mode(tool.Mode.NORMAL)
+	# clique da rodinha numa esteira: pega esteira com a mesma direção
+	var conv := o + Vector2i(1, 1)
+	game.sim.building_at(conv).rot = 2
+	tool.mouse_override = game.grid_to_world(Vector2(conv))
+	var mid := InputEventMouseButton.new()
+	mid.button_index = MOUSE_BUTTON_MIDDLE
+	mid.pressed = true
+	tool._unhandled_input(mid)
+	t.check(tool.selected == defs.Building.ESTEIRA and tool.rot == 2, "rodinha não pegou a esteira (%d, rot %d)" % [tool.selected, tool.rot])
+	tool.select(defs.Building.NONE)
 	t.check(not game.build_tool_active, "a ferramenta ficou ativa depois de sair do colar")
 	game.creative = false
 	main.queue_free()

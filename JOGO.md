@@ -28,6 +28,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | **P** | Tela de construção |
 | **R** | Girar a construção (ou a cópia, ao colar) |
 | **Shift + clique** (com esteira) | Traça sozinho as esteiras da última até o ponto clicado, desviando do que estiver no caminho (clicando numa máquina, a esteira entra nela) |
+| **Clique da rodinha** numa construção | Pega a mesma construção (tipo e direção) para construir igual |
 | **Ctrl+Z** | Desfazer (construir, remover, girar; um arrasto inteiro volta de uma vez) |
 | **Ctrl+C** / **Ctrl+V** | Copiar: arraste um retângulo sobre as construções e clique para colar (filtros levam o item escolhido). Ctrl+V cola de novo |
 | **M** | Mapa (botão direito põe/tira uma marca) |

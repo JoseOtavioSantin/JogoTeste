@@ -14,6 +14,7 @@ extends Node2D
 ##   - Ctrl+Z desfaz (construir, remover, girar; um arrasto inteiro de uma vez).
 ##   - Ctrl+C: arraste um retângulo para copiar as construções; depois clique
 ##     para colar (R gira a cópia). Ctrl+V cola de novo a última cópia.
+##   - Clique da rodinha numa construção: pega a mesma (tipo e direção).
 ##   - Esc cancela.
 ## Tudo vira comando (Commands.build/remove/rotate); quem decide é o host.
 
@@ -152,6 +153,21 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 	var mb := event as InputEventMouseButton
 	if mb == null:
+		return
+	# Clique da rodinha numa construção: pega a mesma (tipo e direção) para construir.
+	if mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
+		var b := Game.sim.building_at(_hover_tile())
+		if b and not (b is Core) and Defs.BUILDING_INFO[b.type].get("menu", false):
+			if not Defs.building_unlocked(b.type):
+				_show_msg("Precisa pesquisar antes", _hover_tile())
+			else:
+				if selected != b.type:
+					select(b.type)
+				else:
+					_set_mode(Mode.NORMAL)
+				rot = b.rot
+				Sfx.play("ui", -6.0)
+			get_viewport().set_input_as_handled()
 		return
 	if _mode != Mode.NORMAL:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
