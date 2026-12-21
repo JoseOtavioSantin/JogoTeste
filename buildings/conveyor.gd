@@ -29,22 +29,40 @@ func front_tile() -> Vector2i:
 	return origin + Defs.DIRS[rot]
 
 
+## Construção da frente, guardada até o mapa mudar (Simulation.layout_version).
+var _next: Building = null
+var _next_ver := -1
+## Fila parada com N itens e o da frente não passou: enquanto continuar com N
+## itens, só tenta passar o da frente (esteiras cheias ficam baratas).
+var _jam_size := -1
+
+
 func tick(sim: Simulation) -> void:
 	if items.is_empty():
 		return
+	if _next_ver != sim.layout_version:
+		_next_ver = sim.layout_version
+		_next = sim.building_at(front_tile())
 	# 1) O item da frente, se já chegou ao fim, tenta passar adiante.
 	if pos[0] >= 1.0:
-		var next := sim.building_at(front_tile())
-		if next and next.accept_item(sim, items[0], origin):
+		if _next and _next.accept_item(sim, items[0], origin):
 			items.remove_at(0)
 			pos.remove_at(0)
 			moving.remove_at(0)
+			if items.is_empty():
+				return
+		elif items.size() == _jam_size:
+			return # tudo parado como no tick passado
 	# 2) Todos andam, respeitando o item da frente.
+	var any := false
 	for i in items.size():
 		var limit := 1.0 if i == 0 else pos[i - 1] - SPACING
 		var p := minf(pos[i] + speed, limit)
-		moving[i] = 1 if p > pos[i] else 0
+		var m := p > pos[i]
+		moving[i] = 1 if m else 0
+		any = any or m
 		pos[i] = maxf(p, pos[i])
+	_jam_size = items.size() if not any and pos[0] >= 1.0 else -1
 
 
 func accept_item(_sim: Simulation, item: int, from_tile: Vector2i) -> bool:

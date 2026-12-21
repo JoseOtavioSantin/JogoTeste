@@ -97,6 +97,7 @@ func _ready() -> void:
 	_storage_row.add_theme_constant_override("separation", 10)
 	store_panel.add_child(_storage_row)
 	Game.sim.storage_changed.connect(_refresh_storage)
+	Game.sim.storage_overflow.connect(_on_storage_overflow)
 	Game.creative_changed.connect(_refresh_storage)
 	_refresh_storage()
 
@@ -282,6 +283,20 @@ func _near_core_with_items() -> bool:
 		if state.slot_item[i] != Defs.Item.NONE and Defs.item_stack(state.slot_item[i]) > 1:
 			return true
 	return false
+
+
+## Item -> quando (ms) avisamos por último que o estoque dele está cheio.
+var _overflow_warned: Dictionary[int, int] = {}
+const OVERFLOW_WARN_MS := 60000
+
+
+## Esteira trouxe um item com o estoque dele cheio: avisa, no máximo 1x por minuto.
+func _on_storage_overflow(item: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _overflow_warned.get(item, -OVERFLOW_WARN_MS) < OVERFLOW_WARN_MS:
+		return
+	_overflow_warned[item] = now
+	Game.notify("Estoque de %s cheio: o que chega pelas esteiras se perde (melhore o acampamento na tecla T)" % Defs.item_name(item).to_lower(), Color("ff9a5a"))
 
 
 func _on_items_deposited(items: Dictionary) -> void:

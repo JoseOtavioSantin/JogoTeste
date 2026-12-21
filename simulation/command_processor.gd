@@ -209,6 +209,7 @@ func _rotate(cmd: Dictionary, peer_id: int) -> bool:
 	if b == null or not Defs.BUILDING_INFO[b.type]["rotates"] or not _in_build_reach(player, b.grid_center()):
 		return false
 	b.rot = int(cmd.get("rot", 0)) % 4
+	Game.sim.layout_version += 1 # esteiras guardam quem está na frente
 	return true
 
 

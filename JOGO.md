@@ -78,7 +78,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 ## Acampamento e automação
 
 - **Acampamento (5x5):** guarda os recursos de todos e recebe o que as esteiras trazem. **E** perto dele guarda os materiais da mochila (armas, ferramentas e armaduras ficam com você).
-- **Nível do acampamento** (melhore na tela de pesquisa, **T**): cada item tem um limite no estoque e o acampamento tem vida. Cheio, as esteiras continuam andando, mas o que passa do limite se perde (melhore o acampamento ou use filtros e baús para desviar).
+- **Nível do acampamento** (melhore na tela de pesquisa, **T**): cada item tem um limite no estoque e o acampamento tem vida. Cheio, as esteiras continuam andando, mas o que passa do limite se perde e aparece um aviso (melhore o acampamento ou use filtros e baús para desviar).
 
 | Nível | Estoque por item | Vida | Custo |
 |---|---|---|---|

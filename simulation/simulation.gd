@@ -15,6 +15,8 @@ extends RefCounted
 signal building_added(b: Building)
 signal building_removed(b: Building)
 signal storage_changed
+## Chegou um item pela esteira com o estoque dele cheio: o item se perdeu.
+signal storage_overflow(item: int)
 
 const TICK_RATE := 20
 const DT := 1.0 / TICK_RATE
@@ -48,15 +50,39 @@ func tick() -> void:
 	tick_count += 1
 	if tick_count % 20 == 0 or _power_dirty:
 		_update_power()
+	if _lists_dirty:
+		_rebuild_lists()
+	for b in _gens:
+		b.tick(self)
+	for b in _machines:
+		b.tick(self)
+	for b in _conveyors:
+		b.tick(self)
+
+
+# Construções separadas por tipo, na ordem de "buildings" (refeitas só quando
+# alguma entra ou sai): o tick não copia o dicionário nem testa tipos 3x.
+var _gens: Array[Building] = []
+var _machines: Array[Building] = []
+var _conveyors: Array[Building] = []
+var _lists_dirty := true
+## Sobe sempre que uma construção entra ou sai: quem guarda "quem está do
+## lado" (esteiras) sabe que precisa olhar de novo.
+var layout_version := 0
+
+
+func _rebuild_lists() -> void:
+	_lists_dirty = false
+	_gens.clear()
+	_machines.clear()
+	_conveyors.clear()
 	for b in buildings.values():
 		if b is Generator:
-			b.tick(self)
-	for b in buildings.values():
-		if not (b is Conveyor or b is Generator or b is Core):
-			b.tick(self)
-	for b in buildings.values():
-		if b is Conveyor:
-			b.tick(self)
+			_gens.append(b)
+		elif b is Conveyor:
+			_conveyors.append(b)
+		elif not b is Core:
+			_machines.append(b)
 
 
 # Energia: centros dos geradores queimando agora (atualizado 1x por segundo).
@@ -202,6 +228,8 @@ func place(type: int, origin: Vector2i, rot := 0) -> Building:
 		if Game.chunks and Game.chunks.get_feature(t) != Defs.Feature.NONE:
 			Game.set_tile_change(t, Game.chunks.get_ground(t), Game.chunks.get_ore(t), Defs.Feature.NONE)
 	buildings[b.id] = b
+	_lists_dirty = true
+	layout_version += 1
 	if b is Conveyor:
 		_auto_join(b)
 	building_added.emit(b)
@@ -212,6 +240,8 @@ func remove(b: Building) -> void:
 	for t in b.tiles():
 		cells.erase(t)
 	buildings.erase(b.id)
+	_lists_dirty = true
+	layout_version += 1
 	building_removed.emit(b)
 
 
@@ -336,6 +366,8 @@ func save_data() -> Dictionary:
 ## Recria as construções salvas (antes da cena existir: não mexe no mapa).
 func load_data(d: Dictionary) -> void:
 	buildings.clear()
+	_lists_dirty = true
+	layout_version += 1
 	cells.clear()
 	storage.clear()
 	for e: Dictionary in d.get("buildings", []):
