@@ -39,44 +39,37 @@ func _ready() -> void:
 	position = Game.grid_to_world(grid_pos)
 	if hostile and damage > 0 and Net.is_host:
 		Net.send_projectile({"g": grid_pos, "d": dir, "s": speed, "r": max_range, "k": kind, "c": color, "a": area, "b": bolt})
-	# Rastro brilhante (orbe, onda, flecha de fogo).
-	if (kind in [Kind.ORB, Kind.WAVE] or not ground_field.is_empty()) and not Settings.get_value("modo_leve"):
+	# Rastro brilhante (orbe, onda, flecha de fogo) + brilho e luz em volta.
+	var magic := kind in [Kind.ORB, Kind.WAVE] or not ground_field.is_empty()
+	if magic and not Vfx.leve():
 		_trail = CPUParticles2D.new()
 		_trail.local_coords = false
-		_trail.amount = 24
-		_trail.lifetime = 0.35
+		_trail.amount = 36
+		_trail.lifetime = 0.4
 		_trail.position = Vector2(0, -FLY_HEIGHT)
+		_trail.texture = Vfx.soft_tex()
+		_trail.material = Vfx.add_mat()
+		_trail.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+		_trail.emission_sphere_radius = 2.5
 		_trail.direction = Vector2(0, -1)
 		_trail.spread = 180.0
-		_trail.initial_velocity_min = 4.0
-		_trail.initial_velocity_max = 14.0
+		_trail.initial_velocity_min = 3.0
+		_trail.initial_velocity_max = 12.0
 		_trail.gravity = Vector2(0, -20)
-		_trail.scale_amount_min = 1.0
-		_trail.scale_amount_max = 2.2
-		var g := Gradient.new()
-		g.set_color(0, Color(color.lightened(0.4), 0.9))
-		g.set_color(1, Color(color, 0.0))
-		_trail.color_ramp = g
+		_trail.scale_amount_min = 0.12
+		_trail.scale_amount_max = 0.24
+		_trail.scale_amount_curve = Vfx.curve([Vector2(0, 1), Vector2(1, 0.1)])
+		_trail.color_ramp = Vfx.ramp([Color(1, 1, 1, 0.9), Color(color.lightened(0.2), 0.7), Color(color, 0.0)], [0.0, 0.3, 1.0])
 		add_child(_trail)
-	# Rastro brilhante (orbe, onda, flecha de fogo).
-	if (kind in [Kind.ORB, Kind.WAVE] or not ground_field.is_empty()) and not Settings.get_value("modo_leve"):
-		_trail = CPUParticles2D.new()
-		_trail.local_coords = false
-		_trail.amount = 24
-		_trail.lifetime = 0.35
-		_trail.position = Vector2(0, -FLY_HEIGHT)
-		_trail.direction = Vector2(0, -1)
-		_trail.spread = 180.0
-		_trail.initial_velocity_min = 4.0
-		_trail.initial_velocity_max = 14.0
-		_trail.gravity = Vector2(0, -20)
-		_trail.scale_amount_min = 1.0
-		_trail.scale_amount_max = 2.2
-		var g := Gradient.new()
-		g.set_color(0, Color(color.lightened(0.4), 0.9))
-		g.set_color(1, Color(color, 0.0))
-		_trail.color_ramp = g
-		add_child(_trail)
+	if magic:
+		var glow := Sprite2D.new()
+		glow.texture = Vfx.soft_tex()
+		glow.material = Vfx.add_mat()
+		glow.modulate = Color(color, 0.85)
+		glow.position = Vector2(0, -FLY_HEIGHT)
+		glow.scale = Vector2.ONE * (0.42 if kind == Kind.ORB else 0.3)
+		add_child(glow)
+		Vfx.light(self, Vector2(0, -FLY_HEIGHT), color, 1.0, 70.0, 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -111,7 +104,7 @@ func _physics_process(delta: float) -> void:
 					_finish()
 					return
 				cr.take_hit(damage, grid_pos - dir, knock, owner_state)
-				CombatFx.puff(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -FLY_HEIGHT), color.lightened(0.3), 6, 50.0, false)
+				Vfx.hit(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -FLY_HEIGHT), color.lightened(0.3))
 				_hit.append(cr)
 				if not pierce:
 					_leave_field()
@@ -141,14 +134,14 @@ func _finish() -> void:
 				var pl := n as Player
 				if pl and pl.state.grid_pos.distance_to(grid_pos) <= area:
 					pl.combat.hurt(damage, grid_pos)
-			CombatFx.spawn(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -6), CombatFx.Kind.BURST, color, area * Defs.TILE_W * 0.5)
+			Vfx.explosion(get_parent(), Game.grid_to_world(grid_pos), color, area * Defs.TILE_W * 0.5, color.r > color.b)
 			queue_free()
 			return
 		for c in get_tree().get_nodes_in_group("creatures"):
 			var cr := c as Creature
 			if cr and not cr.is_dead() and cr.grid_pos.distance_to(grid_pos) <= area:
 				cr.take_hit(damage, grid_pos, knock, owner_state)
-		CombatFx.spawn(get_parent(), Game.grid_to_world(grid_pos) + Vector2(0, -6), CombatFx.Kind.BURST, color, area * Defs.TILE_W * 0.5)
+		Vfx.explosion(get_parent(), Game.grid_to_world(grid_pos), color, area * Defs.TILE_W * 0.5, color.r > color.b)
 	queue_free()
 
 
@@ -159,6 +152,7 @@ func _draw() -> void:
 		Kind.ARROW:
 			var tail := lift - s * 9.0
 			var tip := lift + s * 4.0
+			draw_line(tail, tail - s * 16.0, Color(1, 1, 1, 0.16), 1.0) # risco do movimento
 			draw_line(tail, tip, Color("6b4428"), (2.4 if bolt else 1.6))
 			draw_line(tip, tip - s * 3.0 + s.orthogonal() * 1.8, Color("d8dce4"), 1.4)
 			draw_line(tip, tip - s * 3.0 - s.orthogonal() * 1.8, Color("d8dce4"), 1.4)

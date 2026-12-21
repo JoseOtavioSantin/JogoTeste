@@ -19,6 +19,8 @@ var inside := false
 var rain := 0.0 ## chuva onde o jogador está (AmbientFX): céu cinza e chão molhado
 var _amount := 0.0 # 0 = fora .. 1 = dentro
 var _dark := CanvasModulate.new()
+## Quão escuro está (0 = dia lá fora, 1 = caverna/noite): os efeitos (Vfx) acendem luz.
+static var darkness := 0.0
 var _player_light := PointLight2D.new()
 var _glows: Array[PointLight2D] = []
 var _last_tile := Vector2i(1 << 30, 0)
@@ -259,6 +261,7 @@ func _process(delta: float) -> void:
 		_dark.color = _dark.color.lerp(Color.WHITE, 0.55)
 	_player_light.enabled = _dark.visible and not leve and (_amount > 0.001 or night > 0.001)
 	_player_light.energy = 1.3 * maxf(_amount, night * 0.85)
+	darkness = 0.0 if leve else maxf(_amount, night)
 	_xray.set_shader_parameter("strength", _amount)
 	_xray.set_shader_parameter("player_pos", Game.grid_to_world(player.state.grid_pos))
 

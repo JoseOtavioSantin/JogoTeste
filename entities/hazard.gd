@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 			var pl := n as Player
 			if pl and pl.state.grid_pos.distance_to(grid_pos) <= radius:
 				pl.combat.hurt(damage, grid_pos)
-		CombatFx.spawn(get_parent(), position + Vector2(0, -4), CombatFx.Kind.BURST, color, radius * Defs.TILE_W * 0.5)
+		Vfx.explosion(get_parent(), position, color, radius * Defs.TILE_W * 0.5)
 		Sfx.play_at("explosion", position, -6.0)
 	if _t >= delay + 0.2:
 		queue_free()

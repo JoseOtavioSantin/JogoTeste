@@ -192,7 +192,9 @@ func _use_power(i: int, w: int, info: Dictionary) -> void:
 					c.take_hit(info["damage"], here, 0.3, player.state)
 					c.slow(info["slow_time"])
 			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), info["radius"] * Defs.TILE_W * 0.5)
-			CombatFx.puff(parent, player.position, Color(0.85, 0.95, 1.0), 18, 70.0, false)
+			Vfx.sparks(parent, player.visual_position(), Color(0.8, 0.95, 1.0), 26, 140.0, 0.5)
+			Vfx.flash(parent, player.position, Color(0.6, 0.85, 1.0), info["radius"] * Defs.TILE_W * 0.6, 0.45, 0.5)
+			Vfx.scorch(parent, player.position, info["radius"] * Defs.TILE_W * 0.45, 3.0, Color(0.85, 0.95, 1.0))
 			Sfx.play_at("frost", player.position)
 		"slam":
 			for c in _creatures():
@@ -201,6 +203,8 @@ func _use_power(i: int, w: int, info: Dictionary) -> void:
 					c.stun(info["stun_time"])
 			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), info["radius"] * Defs.TILE_W * 0.5)
 			CombatFx.puff(parent, player.position, Color(0.6, 0.5, 0.4), 16, 60.0)
+			Vfx.smoke(parent, player.position, 10, info["radius"] * Defs.TILE_W * 0.45, Color(0.55, 0.47, 0.38, 0.5), 0.9)
+			Vfx.scorch(parent, player.position, info["radius"] * Defs.TILE_W * 0.35, 3.0)
 			Sfx.play_at("slam", player.position)
 			Game.shake(5.0)
 		"spin":
@@ -304,6 +308,7 @@ func _attack(w: int, a: Dictionary) -> void:
 	p.area = a.get("area", 0.0)
 	if base == Defs.Item.CAJADO:
 		Sfx.play_at("magic", player.position)
+		Vfx.flash(parent, player.visual_position() + BuildingRenderer.iso(_aim).normalized() * 8.0 + Vector2(0, -6), Defs.ITEM_INFO[w].get("tint", Color("b07ae8")), 10.0, 0.18, 1.0, 1.5)
 		p.kind = Projectile.Kind.ORB
 		p.color = Defs.ITEM_INFO[w].get("tint", Color("b07ae8"))
 		# Cajado de fogo/gelo: o orbe deixa um pouco de fogo (ou gelo) no chão.

@@ -133,7 +133,7 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 		_flash = 1.0
 		_show_hp = 3.0
 		Sfx.play_at("hit", position)
-		CombatFx.puff(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5), Color(1.0, 0.9, 0.6), 6, 60.0, false)
+		Vfx.hit(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5))
 		if Settings.get_value("numeros_dano"):
 			CombatFx.spawn(get_parent(), position + Vector2(0, -info["height"]), CombatFx.Kind.NUMBER, num_col, 0, 0, 0, num_txt)
 		Net.send_hit(net_id, dmg, from, knock)
@@ -141,7 +141,7 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 	hp -= dmg
 	_flash = 1.0
 	Sfx.play_at("hit", position)
-	CombatFx.puff(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5), Color(1.0, 0.9, 0.6), 6, 60.0, false)
+	Vfx.hit(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5))
 	_show_hp = 3.0
 	var away := grid_pos - from
 	if away.length_squared() > 0.0001:

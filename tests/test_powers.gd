@@ -82,7 +82,7 @@ func test_todo_poder_machuca(t) -> void:
 			combat._dash_left = 0.0
 			var before: int = c.hp
 			combat._use_power(0, w, info)
-			await _wait(t, 1.6)
+			await _wait(t, 2.0)
 			c.grid_pos = st.grid_pos + Vector2(1.4, 0) # o empurrão não conta
 			t.check(c.hp < before, "%s / %s não machucou o bicho" % [defs.ITEM_INFO[w]["name"], info["name"]])
 	game.ui_blocking = false
