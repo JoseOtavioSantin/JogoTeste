@@ -140,35 +140,40 @@ func test_bau_deposito(t) -> void:
 	t.check(have == before, "voltaram %d de %d" % [have, before])
 
 
-## Montadora: puxa os ingredientes do acampamento, fabrica sozinha e, sem
-## esteira encostada, põe o pronto no acampamento.
-func test_montadora_fabrica_sozinha(t) -> void:
+
+## Montadora: só usa o que CHEGA nela (não mexe no acampamento) e entrega o
+## pronto na máquina encostada (aqui, munição direto na torre).
+func test_montadora_usa_o_que_chega(t) -> void:
 	var defs: Node = t.defs
+	var game: Node = t.game
 	var sim = _sim(t)
+	var old_research = game.world_state.get("research", null)
+	game.world_state["research"] = {"defesa": true}
 	var m = _place(sim, defs.Building.MONTADORA, Vector2i(0, 0))
-	t.check(m != null, "não pôs a montadora")
-	if m == null:
+	var tw = _place(sim, defs.Building.TORRE, Vector2i(2, 0))
+	t.check(m != null and tw != null, "não pôs montadora/torre")
+	if m == null or tw == null:
 		return
 	var idx := -1
 	for i in defs.RECIPES.size():
-		if defs.RECIPES[i]["out"] == defs.Item.CAMA:
+		if defs.RECIPES[i]["out"] == defs.Item.MUNICAO:
 			idx = i
 	m.set_recipe(idx)
-	sim.storage[defs.Item.OSSO] = 8
-	sim.storage[defs.Item.MINERIO_COBRE] = 20
-	_run(sim, 260)
-	t.check(sim.storage.get(defs.Item.CAMA, 0) == 2, "esperava 2 camas no acampamento, tem %d" % sim.storage.get(defs.Item.CAMA, 0))
-	t.check(sim.storage.get(defs.Item.OSSO, 0) == 0, "não gastou os ossos")
-
-
-## Torre sem munição: faz com barra de ferro + carvão do acampamento.
-func test_torre_faz_municao_do_estoque(t) -> void:
-	var defs: Node = t.defs
-	var sim = _sim(t)
-	var tw = _place(sim, defs.Building.TORRE, Vector2i(0, 0))
+	sim.storage[defs.Item.BARRA_FERRO] = 50
+	sim.storage[defs.Item.CARVAO] = 50
 	sim.storage[defs.Item.MUNICAO] = 0
-	sim.storage[defs.Item.BARRA_FERRO] = 1
-	sim.storage[defs.Item.CARVAO] = 1
-	_run(sim, 2)
-	t.check(tw.ammo >= 19, "torre não fez munição: %d" % tw.ammo)
-	t.check(sim.storage[defs.Item.BARRA_FERRO] == 0, "não gastou a barra")
+	_run(sim, 150)
+	t.check(tw.ammo == 0, "montadora fez munição sem receber nada (%d)" % tw.ammo)
+	t.check(sim.storage[defs.Item.BARRA_FERRO] == 50 and sim.storage[defs.Item.CARVAO] == 50, "montadora pegou do acampamento")
+	t.check(m.missing().size() == 2, "dica de faltando errada: %s" % [m.missing()])
+	# Agora chegam os ingredientes (como de uma esteira).
+	t.check(m.accept_item(sim, defs.Item.BARRA_FERRO, Vector2i(-1, 0)), "não aceitou a barra")
+	t.check(m.accept_item(sim, defs.Item.CARVAO, Vector2i(-1, 0)), "não aceitou o carvão")
+	t.check(not m.accept_item(sim, defs.Item.OSSO, Vector2i(-1, 0)), "aceitou item fora da receita")
+	_run(sim, 150)
+	t.check(tw.ammo == 20, "a munição não foi para a torre encostada: %d" % tw.ammo)
+	t.check(sim.storage.get(defs.Item.MUNICAO, 0) == 0, "munição foi parar no acampamento")
+	if old_research == null:
+		game.world_state.erase("research")
+	else:
+		game.world_state["research"] = old_research

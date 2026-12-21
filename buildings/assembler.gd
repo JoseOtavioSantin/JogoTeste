@@ -1,16 +1,15 @@
 class_name Assembler
 extends Building
 ## Montadora 2x2: faz SOZINHA uma receita da bancada (escolhida com E).
-##  - ingredientes: chegam por esteira/braço OU são puxados do acampamento
-##    (o que faltar);
-##  - pronto: sai por esteira encostada (ou direto numa torre encostada);
-##    sem ninguém para receber, vai para o estoque do acampamento.
+##  - ingredientes: só os que CHEGAM nela (esteira ou braço);
+##  - pronto: sai por esteira encostada, ou direto numa máquina encostada que
+##    aceite (torre recebe munição). Uma esteira até o acampamento guarda lá.
+##    Sem saída, fica guardado nela (até OUT_MAX) e ela para.
 ## Com energia de gerador, 60% mais rápida. Receita que precisa de pesquisa
 ## só funciona depois de pesquisada.
 
 const CRAFT_TICKS := 100 ## 5 s por receita (20 ticks/s)
 const OUT_MAX := 40
-const PULL_EVERY := 10 ## ticks entre tentativas de puxar do acampamento
 
 var recipe := -1 ## índice em Defs.RECIPES (-1 = nenhuma)
 var input := {} ## Defs.Item -> quantidade guardada para a receita
@@ -18,7 +17,6 @@ var out := {} ## prontos esperando sair
 var progress := 0.0
 var crafting := false
 var _pairs: Array = []
-var _pull_t := 0
 
 
 func _init() -> void:
@@ -78,10 +76,6 @@ func tick(sim: Simulation) -> void:
 	var r := recipe_info()
 	if not r.is_empty() and Defs.has_tech(r.get("tech", "")):
 		if not crafting and _total(out) < OUT_MAX:
-			_pull_t -= 1
-			if _pull_t <= 0 and not _has_all(r["cost"]):
-				_pull_t = PULL_EVERY
-				_pull_from_base(sim, r["cost"])
 			if _has_all(r["cost"]):
 				for item in r["cost"]:
 					input[item] -= r["cost"][item]
@@ -94,31 +88,14 @@ func tick(sim: Simulation) -> void:
 			if progress >= CRAFT_TICKS:
 				crafting = false
 				out[r["out"]] = out.get(r["out"], 0) + int(r["n"])
-	# Entrega: esteira/torre encostada; sem ninguém, vai para o acampamento.
+	# Entrega: esteira ou máquina encostada.
 	for item in out.keys():
 		if out[item] <= 0:
 			out.erase(item)
 			continue
 		if push_out(sim, item, _pairs):
 			out[item] -= 1
-		elif sim.store(item, 1) == 1:
-			out[item] -= 1
 		break
-
-
-## Puxa do acampamento o que falta para uma receita.
-func _pull_from_base(sim: Simulation, cost: Dictionary) -> void:
-	var moved := false
-	for item in cost:
-		var need: int = cost[item] - input.get(item, 0)
-		var have: int = sim.storage.get(item, 0)
-		var n := mini(need, have)
-		if n > 0:
-			sim.storage[item] -= n
-			input[item] = input.get(item, 0) + n
-			moved = true
-	if moved:
-		sim.storage_changed.emit()
 
 
 func take_item(_sim: Simulation) -> int:
@@ -139,3 +116,15 @@ func load_data(d: Dictionary) -> void:
 	out = d.get("out", {})
 	progress = d.get("progress", 0.0)
 	crafting = d.get("crafting", false)
+
+
+## Ingredientes que ainda faltam para a próxima receita (para a dica na tela).
+func missing() -> Array:
+	var r := recipe_info()
+	var list := []
+	if r.is_empty():
+		return list
+	for item in r["cost"]:
+		if input.get(item, 0) < r["cost"][item]:
+			list.append(item)
+	return list

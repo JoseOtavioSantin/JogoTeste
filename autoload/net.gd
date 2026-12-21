@@ -236,7 +236,7 @@ func _process(delta: float) -> void:
 		_pos_t = POS_RATE
 		var data := {"p": me.grid_pos, "h": me.height_level, "d": me.dungeon_id, "hp": me.hp, "mhp": me.max_hp,
 			"lv": me.level, "n": me.display_name, "f": Game.get_meta("local_facing", Vector2.DOWN), "m": Game.get_meta("local_moving", false),
-			"sx": me.sex, "c": me.color}
+			"sx": me.sex, "c": me.color, "w": me.slot_item[me.selected_slot]}
 		if is_host:
 			for p in multiplayer.get_peers():
 				_rx_pos.rpc_id(p, 1, data)

@@ -2,7 +2,7 @@ class_name Turret
 extends Building
 ## Torre de defesa 2x2: atira no monstro hostil mais perto (raio RANGE).
 ## Gasta 1 munição por tiro: recebe por esteira/braço ou puxa do acampamento
-## (de qualquer distância), ou faz com barra de ferro + carvão do estoque.
+## (de qualquer distância). A munição é feita na montadora ou na bancada.
 
 const RANGE := 9.0
 const FIRE_TICKS := 12
@@ -79,18 +79,12 @@ func load_data(d: Dictionary) -> void:
 	ammo = d.get("ammo", 0)
 
 
-## Sem munição: puxa do acampamento (de qualquer distância: o estoque da base
-## abastece todas as torres). Sem munição pronta, faz na hora com o estoque:
-## 1 barra de ferro + 1 carvão = 20 tiros (a mesma receita da bancada).
+## Sem munição: puxa munição pronta do acampamento (de qualquer distância: o
+## estoque da base abastece todas as torres).
 func _reload(sim: Simulation) -> void:
 	var have: int = sim.storage.get(Defs.Item.MUNICAO, 0)
 	if have > 0:
 		var n := mini(AMMO_PULL, have)
 		sim.storage[Defs.Item.MUNICAO] -= n
 		ammo += n
-		sim.storage_changed.emit()
-	elif sim.storage.get(Defs.Item.BARRA_FERRO, 0) > 0 and sim.storage.get(Defs.Item.CARVAO, 0) > 0:
-		sim.storage[Defs.Item.BARRA_FERRO] -= 1
-		sim.storage[Defs.Item.CARVAO] -= 1
-		ammo += 20
 		sim.storage_changed.emit()

@@ -127,6 +127,8 @@ func test_ataque_do_amigo_so_visual(t) -> void:
 	await _wait(t, 2.0)
 	t.check(c.hp == before, "o ataque repetido do amigo tirou vida aqui: %d -> %d" % [before, c.hp])
 	t.check(friend.state.slot_item[friend.state.selected_slot] == keep, "a mochila do amigo ficou trocada")
+	main._on_remote_moved(2, {"f": Vector2.RIGHT, "m": false, "w": defs.Item.CAJADO})
+	t.check(friend.combat.weapon() == defs.Item.CAJADO, "o boneco do amigo não mostra a arma que ele segura")
 	game.ui_blocking = false
 	main.queue_free()
 	await t.frames(2)

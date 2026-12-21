@@ -38,6 +38,7 @@ var _cast_point := Vector2.ZERO
 var _ind: AimIndicator ## desenha o alcance e a área no chão
 var _sword_cursor := false
 var _replaying := false ## repetindo o ataque de outro jogador (só o visual)
+var remote_held := -1 ## outro jogador: item na mão dele (-1 = usar a mochila)
 var _swing := 0.0 ## 0..1 animação do golpe (1 = acabou)
 var _anim := 1.0 ## 0..1 animação do corpo atacando (sprite sheet)
 var _anim_time := 0.3
@@ -82,6 +83,8 @@ func is_casting() -> bool:
 func weapon() -> int:
 	var st := player.state
 	var held := st.slot_item[st.selected_slot]
+	if not player.is_local and remote_held >= 0:
+		held = remote_held # o que o amigo segura (vem pela rede)
 	return held if Defs.is_weapon(held) else Defs.Item.NONE
 
 
@@ -893,6 +896,8 @@ func replay(data: Dictionary) -> void:
 	var keep_count: int = st.slot_count[st.selected_slot]
 	st.slot_item[st.selected_slot] = w
 	st.slot_count[st.selected_slot] = 1
+	if Defs.is_weapon(w):
+		remote_held = w
 	if data.has("at"):
 		st.grid_pos = data["at"]
 	_aim = data.get("aim", _aim)

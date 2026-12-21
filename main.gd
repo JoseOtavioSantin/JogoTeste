@@ -332,6 +332,7 @@ func _on_remote_moved(id: int, data: Dictionary) -> void:
 	var p: Player = _remotes.get(id)
 	if p:
 		p.set_remote_anim(data["f"], data["m"])
+		p.combat.remote_held = int(data.get("w", -1))
 
 
 ## Outro jogador usou um poder: repete o efeito aqui (sem dano).

@@ -144,7 +144,7 @@ func _process(_delta: float) -> void:
 		match _near.type:
 			Defs.Building.TELEPORTE: _hint.text = "E: viajar (pedra de teleporte)"
 			Defs.Building.BANCADA: _hint.text = "E: bancada do ferreiro"
-			Defs.Building.MONTADORA: _hint.text = "E: escolher o que a montadora faz" + ("  (fazendo: %s)" % Defs.item_name(_near.recipe_info()["out"]) if _near.recipe >= 0 else "")
+			Defs.Building.MONTADORA: _hint.text = _asm_hint(_near)
 			Defs.Building.BAU: _hint.text = "E: abrir o baú (%d itens)" % _near.total()
 			Defs.Building.FILTRO: _hint.text = "E: filtrar o item da mão"
 		_hint_panel.reset_size()
@@ -220,7 +220,7 @@ func _rebuild() -> void:
 			_list.add_child(row)
 	elif _mode == "assembler":
 		_title.text = "Montadora"
-		_sub.text = "Escolha o que ela fabrica sozinha. Os ingredientes vêm do acampamento (ou de esteiras); o pronto sai por esteira encostada ou vai para o acampamento."
+		_sub.text = "Escolha o que ela fabrica sozinha. Os ingredientes têm que CHEGAR nela por esteira (ou braço); o pronto sai por uma esteira encostada (leve até a torre ou até o acampamento)."
 		var stop := _row(-1, "Parada", "Não fabrica nada.", {}, func(_i: int) -> int: return 0)
 		var sbtn := Button.new()
 		sbtn.text = "Escolhida" if _asm.recipe < 0 else "Parar"
@@ -306,6 +306,19 @@ func _rebuild() -> void:
 
 
 ## Linha: ícone, nome, descrição e custo (vermelho quando falta).
+func _asm_hint(m: Assembler) -> String:
+	if m.recipe < 0:
+		return "E: escolher o que a montadora faz"
+	var s := "E: montadora (fazendo: %s)" % Defs.item_name(m.recipe_info()["out"])
+	var miss: Array = m.missing()
+	if not m.crafting and not miss.is_empty():
+		var names := []
+		for it: int in miss:
+			names.append(Defs.item_name(it))
+		s += "  — esperando chegar: " + ", ".join(names)
+	return s
+
+
 func _row(item: int, name_text: String, desc: String, cost: Dictionary, have: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)

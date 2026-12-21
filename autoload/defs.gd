@@ -528,7 +528,7 @@ const BUILDING_INFO := {
 	Building.TELEPORTE: {"name": "Pedra de teleporte", "size": 2, "cost": {Item.BARRA_FERRO: 10, Item.CRISTAL_PULSANTE: 15, Item.ESSENCIA: 10}, "solid": true, "menu": true, "rotates": false, "tech": "energia", "sprite": "teleporte",
 		"desc": "E perto: viaja na hora para qualquer outra pedra de teleporte. Ponha uma em casa e outra longe."},
 	Building.MONTADORA: {"name": "Montadora", "size": 2, "cost": {Item.BARRA_FERRO: 20, Item.BARRA_COBRE: 15}, "solid": true, "menu": true, "rotates": false, "tech": "automacao",
-		"desc": "Faz sozinha uma receita da bancada (E escolhe). Puxa os ingredientes do acampamento ou de esteiras; o pronto sai por esteira (ou vai para o acampamento)."},
+		"desc": "Faz sozinha uma receita da bancada (E escolhe). Os ingredientes chegam por esteira; o pronto sai por esteira (até a torre ou o acampamento)."},
 }
 
 ## Ordem dos botões no menu de construção.
