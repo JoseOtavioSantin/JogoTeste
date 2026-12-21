@@ -21,6 +21,8 @@ var _near: Building
 var _near_other := "" ## "trader" ou "relic" (sem construção)
 var _relic := Vector2i.ZERO
 var _tp_from: Building ## pedra de teleporte de onde se viaja
+var _scroll := ScrollContainer.new()
+var _tree: ResearchTree ## árvore de pesquisa (só no modo "research")
 
 
 func _ready() -> void:
@@ -67,7 +69,7 @@ func _ready() -> void:
 	_sub.add_theme_font_size_override("font_size", 12)
 	_sub.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	box.add_child(_sub)
-	var scroll := ScrollContainer.new()
+	var scroll := _scroll
 	scroll.custom_minimum_size = Vector2(640, 440)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
@@ -79,8 +81,8 @@ func _ready() -> void:
 	foot.add_theme_font_size_override("font_size", 12)
 	foot.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	box.add_child(foot)
-	Game.sim.storage_changed.connect(_rebuild)
-	state.inventory_changed.connect(_rebuild)
+	Game.sim.storage_changed.connect(_on_storage)
+	state.inventory_changed.connect(_on_storage)
 
 
 func is_open() -> bool:
@@ -185,6 +187,10 @@ func _rebuild() -> void:
 		return
 	for c in _list.get_children():
 		c.queue_free()
+	_tree = null
+	var research := _mode == "research"
+	_scroll.custom_minimum_size = Vector2(1090, 680) if research else Vector2(640, 440)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if research else ScrollContainer.SCROLL_MODE_DISABLED
 	if _mode == "craft":
 		_title.text = "Bancada do ferreiro"
 		_sub.text = "Usa o que está na mochila e no acampamento. O item feito vai para a mochila."
@@ -249,55 +255,10 @@ func _rebuild() -> void:
 			_list.add_child(l)
 	else:
 		_title.text = "Pesquisa"
-		_sub.text = "Gasta do acampamento. Libera construções e receitas da bancada."
-		# Melhoria do acampamento: mais estoque por item e mais vida.
-		var lvl := Defs.core_level()
-		var cur: Dictionary = Defs.CORE_LEVELS[lvl - 1]
-		var maxed := lvl >= Defs.CORE_LEVELS.size()
-		var nxt: Dictionary = cur if maxed else Defs.CORE_LEVELS[lvl]
-		var crow := _row(-1, "Acampamento nível %d%s" % [lvl, " (máximo)" if maxed else " → %d" % (lvl + 1)],
-			"Estoque: %d de cada item · vida %d%s" % [cur["cap"], cur["hp"], "" if maxed else "   →   %d de cada · vida %d" % [nxt["cap"], nxt["hp"]]],
-			{} if maxed else nxt["cost"], func(item: int) -> int: return Game.sim.storage.get(item, 0))
-		var cbtn := Button.new()
-		cbtn.custom_minimum_size = Vector2(110, 0)
-		cbtn.text = "Máximo" if maxed else "Melhorar"
-		cbtn.disabled = maxed or not Game.sim.has_items(nxt["cost"])
-		cbtn.pressed.connect(func() -> void:
-			if Game.submit_command(Commands.upgrade_core()):
-				Sfx.play("levelup")
-				Game.notify("Acampamento melhorado: nível %d!" % Defs.core_level(), Color("7fe0ff"))
-				_rebuild())
-		crow.add_child(cbtn)
-		_list.add_child(crow)
-		var done: Dictionary = Game.world_state.get("research", {})
-		for tech: String in Defs.TECHS:
-			var info: Dictionary = Defs.TECHS[tech]
-			var needs_ok := true
-			for n in info["needs"]:
-				if not done.has(n):
-					needs_ok = false
-			var row := _row(-1, info["name"], info["desc"], info["cost"], func(item: int) -> int: return Game.sim.storage.get(item, 0))
-			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(110, 0)
-			if done.has(tech):
-				btn.text = "Pronto"
-				btn.disabled = true
-			elif not needs_ok and not Game.creative:
-				var names: Array = []
-				for n in info["needs"]:
-					names.append(Defs.TECHS[n]["name"])
-				btn.text = "Antes: " + ", ".join(names)
-				btn.disabled = true
-			else:
-				btn.text = "Pesquisar"
-				btn.disabled = not Game.sim.has_items(info["cost"])
-				btn.pressed.connect(func() -> void:
-					if Game.submit_command(Commands.research(tech)):
-						Sfx.play("levelup")
-						Game.notify("Pesquisa concluída: " + info["name"], Color("7fe0ff"))
-						_rebuild())
-			row.add_child(btn)
-			_list.add_child(row)
+		_sub.text = "Gasta do acampamento. Cada pesquisa libera o que aparece nos ícones (passe o mouse para ver o nome)."
+		_tree = ResearchTree.new()
+		_tree.researched.connect(_rebuild, CONNECT_DEFERRED)
+		_list.add_child(_tree)
 
 
 ## Linha: ícone, nome, descrição e custo (vermelho quando falta).
@@ -344,3 +305,11 @@ func _row(item: int, name_text: String, desc: String, cost: Dictionary, have: Ca
 		l.add_theme_color_override("font_color", UiStyle.TEXT if (h >= cost[c] or Game.creative) else Color("ff7a6a"))
 		costs.add_child(l)
 	return row
+
+
+## O estoque muda toda hora (esteiras): na pesquisa só atualiza os números.
+func _on_storage() -> void:
+	if _mode == "research" and is_instance_valid(_tree):
+		_tree.refresh()
+	else:
+		_rebuild()

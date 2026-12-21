@@ -24,7 +24,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 | **F** | Usar o item da mão (poção, saco de dormir) |
 | **I** / **Tab** | Inventário (passe o mouse num item para ver dano, defesa e bônus) |
 | **E** | Interagir: guardar no acampamento, bancada, baú, filtro, teleporte, mascate, relicário, masmorras |
-| **T** | Pesquisa |
+| **T** | Pesquisa (árvore com o que cada pesquisa libera e diagramas do que muda) |
 | **P** | Tela de construção |
 | **R** | Girar a construção (ou a cópia, ao colar) |
 | **Shift + clique** (com esteira) | Traça sozinho as esteiras da última até o ponto clicado, desviando do que estiver no caminho (clicando numa máquina, a esteira entra nela) |
