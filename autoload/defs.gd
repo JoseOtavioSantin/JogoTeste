@@ -310,12 +310,12 @@ enum Feature {
 }
 
 const FEATURE_INFO := {
-	Feature.ARVORE: {"name": "Árvore", "solid": true},
-	Feature.PINHEIRO: {"name": "Pinheiro", "solid": true},
+	Feature.ARVORE: {"name": "Árvore", "solid": true, "trunk": 0.2},
+	Feature.PINHEIRO: {"name": "Pinheiro", "solid": true, "trunk": 0.18},
 	Feature.ARBUSTO: {"name": "Arbusto", "solid": false},
 	Feature.PEDRA: {"name": "Rocha", "solid": true},
 	Feature.PEDRINHAS: {"name": "Pedrinhas", "solid": false},
-	Feature.ARVORE_PANTANO: {"name": "Árvore do pântano", "solid": true},
+	Feature.ARVORE_PANTANO: {"name": "Árvore do pântano", "solid": true, "trunk": 0.2},
 	Feature.JUNCO: {"name": "Juncos", "solid": false},
 	Feature.ESTALAGMITE: {"name": "Estalagmite", "solid": true},
 	Feature.COGUMELO: {"name": "Cogumelos luminosos", "solid": false},
@@ -344,11 +344,11 @@ const FEATURE_INFO := {
 	Feature.CR_ENTULHO: {"name": "Entulho", "solid": false, "sprite": ["cripta_objetos", 13, 0.34, 0.0]},
 	Feature.CR_GRADE: {"name": "Grade", "solid": false, "sprite": ["cripta_objetos", 14, 0.44, 0.0]},
 	Feature.CR_CANDELABRO: {"name": "Candelabro", "solid": true, "sprite": ["cripta_objetos", 15, 0.46, 0.0]},
-	Feature.CACTO: {"name": "Cacto", "solid": true},
+	Feature.CACTO: {"name": "Cacto", "solid": true, "trunk": 0.16},
 	Feature.CRANIO: {"name": "Ossada", "solid": false},
-	Feature.ARVORE_GRANDE: {"name": "Árvore anciã", "solid": true},
+	Feature.ARVORE_GRANDE: {"name": "Árvore anciã", "solid": true, "trunk": 0.3},
 	Feature.TOCO: {"name": "Toco", "solid": false},
-	Feature.PINHEIRO_NEVE: {"name": "Pinheiro nevado", "solid": true},
+	Feature.PINHEIRO_NEVE: {"name": "Pinheiro nevado", "solid": true, "trunk": 0.18},
 	Feature.RUINA_PILAR: {"name": "Pilar antigo", "solid": true},
 	Feature.RUINA_MURO: {"name": "Muro em ruínas", "solid": true},
 	Feature.RELICARIO: {"name": "Relicário", "solid": true},
@@ -376,6 +376,12 @@ func is_solid(ground_id: int) -> bool:
 
 func is_feature_solid(feature_id: int) -> bool:
 	return FEATURE_INFO.has(feature_id) and FEATURE_INFO[feature_id]["solid"]
+
+
+## Árvores e cactos: só o TRONCO bloqueia (raio em tiles, no meio do tile).
+## 0 = não é tronco (bloqueia o tile inteiro, se for sólido).
+func trunk_radius(feature_id: int) -> float:
+	return FEATURE_INFO[feature_id].get("trunk", 0.0) if FEATURE_INFO.has(feature_id) else 0.0
 
 
 ## Altura em que se ANDA neste tile (0 = chão, 1..4 = em cima da montanha),

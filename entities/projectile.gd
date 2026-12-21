@@ -91,9 +91,9 @@ func _physics_process(delta: float) -> void:
 	for _i in parts:
 		grid_pos += dir * (step / parts)
 		_travel += step / parts
-		var lvl := Game.chunks.get_walk_level(Vector2i(grid_pos.round()))
-		# Sólido (árvore, parede) ou paredão 2+ níveis acima: para.
-		if lvl < 0 or lvl > level + 1:
+		var lvl := Game.chunks.get_move_level(Vector2i(grid_pos.round()))
+		# Sólido (parede, rocha), tronco de árvore ou paredão 2+ níveis acima: para.
+		if lvl < 0 or lvl > level + 1 or Game.chunks.trunk_hit(grid_pos, 0.05):
 			_finish()
 			return
 		level = lvl

@@ -156,10 +156,12 @@ func _move(d: Vector2) -> void:
 	var ny := p + Vector2(0.0, d.y)
 	if _is_free(ny):
 		p = ny
+	if p == state.grid_pos and d.length_squared() > 0.0:
+		p = _slide_round(p, d)
 	state.grid_pos = p
 	# Atualiza em que altura está pisando (tile sob o centro do boneco).
 	var center := Vector2i(floori(p.x + 0.5), floori(p.y + 0.5))
-	var lvl := Game.chunks.get_walk_level(center)
+	var lvl := Game.chunks.get_move_level(center)
 	if lvl >= 0:
 		state.height_level = lvl
 
@@ -170,10 +172,10 @@ func _is_free(p: Vector2) -> bool:
 	for ox in [-RADIUS, RADIUS]:
 		for oy in [-RADIUS, RADIUS]:
 			var t := Vector2i(floori(p.x + ox + 0.5), floori(p.y + oy + 0.5))
-			var lvl := Game.chunks.get_walk_level(t)
+			var lvl := Game.chunks.get_move_level(t)
 			if lvl < 0 or absi(lvl - state.height_level) > MAX_STEP:
 				return false
-	return true
+	return not Game.chunks.trunk_hit(p, RADIUS * 0.8) # árvore: só o tronco bloqueia
 
 
 # ===========================================================================
@@ -386,3 +388,24 @@ static func _screen_to_grid_dir(input: Vector2) -> Vector2:
 func set_remote_anim(facing: Vector2, moving: bool) -> void:
 	_facing = facing
 	_moving = moving
+
+
+## Bateu de frente num tronco: escorrega pelo lado (o que fica mais longe do
+## centro do tronco), para contornar a árvore em vez de parar.
+func _slide_round(p: Vector2, d: Vector2) -> Vector2:
+	var side := Vector2(-d.y, d.x).normalized() * d.length()
+	var base := Vector2i(floori(p.x + 0.5), floori(p.y + 0.5))
+	var best := Vector2.INF
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var t := base + Vector2i(dx, dy)
+			if Defs.trunk_radius(Game.chunks.get_feature(t)) > 0.0 and p.distance_to(Vector2(t)) < p.distance_to(best):
+				best = Vector2(t)
+	if best == Vector2.INF:
+		return p
+	if side.dot(p - best) < 0.0:
+		side = -side
+	for k: Vector2 in [side, (side + d) * 0.7]:
+		if _is_free(p + k):
+			return p + k
+	return p

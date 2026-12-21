@@ -58,3 +58,30 @@ func test_mascate_troca(t) -> void:
 	game.play_time += game.DAY_LENGTH
 	var tomorrow: Array = defs.trades_today()
 	t.check(tomorrow != today, "trocas não mudaram no outro dia")
+
+
+## Árvore: só o tronco bloqueia. Dá para passar pelo canto do tile da árvore,
+## e o tiro passa ao lado dela; bem no tronco, não.
+func test_arvore_so_o_tronco_bloqueia(t) -> void:
+	var game: Node = t.game
+	var defs: Node = t.defs
+	game.start_world(321)
+	var main: Node = load("res://main.tscn").instantiate()
+	t.root.add_child(main)
+	await t.frames(60)
+	var ch = game.chunks
+	var tree := Vector2i.MAX
+	var me := Vector2i(main.player.state.grid_pos.round())
+	for r in range(1, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var p := me + Vector2i(dx, dy)
+				if tree == Vector2i.MAX and defs.trunk_radius(ch.get_feature(p)) > 0.0 and ch.get_move_level(p) == 0:
+					tree = p
+	t.check(tree != Vector2i.MAX, "nenhuma árvore perto")
+	if tree != Vector2i.MAX:
+		t.check(ch.get_walk_level(tree) < 0, "árvore deixou de ser sólida para construir")
+		t.check(ch.trunk_hit(Vector2(tree), 0.2), "o tronco não bloqueia")
+		t.check(not ch.trunk_hit(Vector2(tree) + Vector2(0.45, 0.45), 0.2), "o canto do tile da árvore bloqueia")
+	main.queue_free()
+	await t.frames(2)

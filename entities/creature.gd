@@ -388,13 +388,13 @@ func _is_free(p: Vector2) -> bool:
 		for oy in [-RADIUS, RADIUS]:
 			if not _can_stand(Vector2i(floori(p.x + ox + 0.5), floori(p.y + oy + 0.5))):
 				return false
-	return true
+	return not Game.chunks.trunk_hit(p, RADIUS * 0.8)
 
 
 ## Só pisa no chão (nível 0) do tipo certo. Fugindo/caçando aceita qualquer
 ## chão plano do bioma, para não travar na borda do seu tipo de chão.
 func _can_stand(t: Vector2i) -> bool:
-	var lvl := Game.chunks.get_walk_level(t)
+	var lvl := Game.chunks.get_move_level(t)
 	if lvl < 0 or absi(lvl - height_level) > 1:
 		return false
 	# Passeando, fica no chão; caçando ou fugindo, sobe morros (1 nível por vez).
@@ -551,8 +551,8 @@ func _has_line(to: Vector2) -> bool:
 	var lv := height_level # igual ao tiro: acompanha o terreno, sobe 1 por vez
 	for i in range(1, steps):
 		var p := grid_pos + d * (float(i) / steps)
-		var l := Game.chunks.get_walk_level(Vector2i(p.round()))
-		if l < 0 or l > lv + 1:
+		var l := Game.chunks.get_move_level(Vector2i(p.round()))
+		if l < 0 or l > lv + 1 or Game.chunks.trunk_hit(p, 0.05):
 			return false
 		lv = l
 	return true
@@ -850,7 +850,7 @@ func _offscreen() -> bool:
 ## um morro, ordena logo depois do bloco onde pisa (igual ao jogador).
 func _place(delta: float) -> void:
 	var center := Vector2i(floori(grid_pos.x + 0.5), floori(grid_pos.y + 0.5))
-	var lvl := Game.chunks.get_walk_level(center) if Game.chunks else 0
+	var lvl := Game.chunks.get_move_level(center) if Game.chunks else 0
 	if lvl >= 0:
 		height_level = lvl
 	_height_visual = move_toward(_height_visual, height_level, 6.0 * delta)

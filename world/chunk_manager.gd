@@ -312,3 +312,32 @@ func is_roofed(tile: Vector2i) -> bool:
 ## Dá para pisar neste tile (em qualquer altura)?
 func is_walkable(tile: Vector2i) -> bool:
 	return get_walk_level(tile) >= 0
+
+
+## Como get_walk_level, mas árvore não fecha o tile: só o tronco bloqueia
+## (veja trunk_hit). Para andar (jogador e bichos) e para os tiros.
+func get_move_level(tile: Vector2i) -> int:
+	var lvl := get_walk_level(tile)
+	if lvl >= 0:
+		return lvl
+	var c := get_chunk_of(tile)
+	if c == null:
+		return -1
+	var i := Chunk.index(c.to_local_tile(tile))
+	if Defs.trunk_radius(c.feature[i]) <= 0.0:
+		return -1
+	if (Game.sim and Game.sim.is_solid_at(tile)) or (Game.dungeons and Game.dungeons.is_blocked(tile)):
+		return -1
+	return Defs.walk_level(c.ground[i], Defs.Feature.NONE)
+
+
+## Um círculo de raio r no ponto p (em tiles) bate num tronco de árvore?
+func trunk_hit(p: Vector2, r: float) -> bool:
+	var base := Vector2i(floori(p.x + 0.5), floori(p.y + 0.5))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var t := base + Vector2i(dx, dy)
+			var tr := Defs.trunk_radius(get_feature(t))
+			if tr > 0.0 and p.distance_to(Vector2(t)) < tr + r:
+				return true
+	return false
