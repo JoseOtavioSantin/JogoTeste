@@ -323,6 +323,35 @@ func _rx_chat(who: String, text: String) -> void:
 
 
 # =============================================================================
+#  Ataques dos outros jogadores (só o visual: o dano já foi contado por quem
+#  atacou). Cada um manda o poder que usou; os outros repetem o efeito.
+# =============================================================================
+
+signal remote_power(peer_id: int, data: Dictionary)
+
+
+func send_power(data: Dictionary) -> void:
+	if not active:
+		return
+	if is_host:
+		for p in multiplayer.get_peers():
+			_rx_power.rpc_id(p, 1, data)
+	else:
+		_rx_power.rpc_id(1, Game.local_peer_id, data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rx_power(peer_id: int, data: Dictionary) -> void:
+	if is_host:
+		peer_id = multiplayer.get_remote_sender_id() # não confia no id que veio
+		for p in multiplayer.get_peers():
+			if p != peer_id:
+				_rx_power.rpc_id(p, peer_id, data)
+	if peer_id != Game.local_peer_id:
+		remote_power.emit(peer_id, data)
+
+
+# =============================================================================
 #  Bichos, golpes, dano e itens no chão (o host manda)
 # =============================================================================
 

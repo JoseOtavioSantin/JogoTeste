@@ -37,6 +37,7 @@ var _cast_slot := -1
 var _cast_point := Vector2.ZERO
 var _ind: AimIndicator ## desenha o alcance e a área no chão
 var _sword_cursor := false
+var _replaying := false ## repetindo o ataque de outro jogador (só o visual)
 var _swing := 0.0 ## 0..1 animação do golpe (1 = acabou)
 var _anim := 1.0 ## 0..1 animação do corpo atacando (sprite sheet)
 var _anim_time := 0.3
@@ -207,13 +208,16 @@ func _use_power(i: int, w: int, info: Dictionary) -> void:
 			_cd[i] = 0.3
 			return
 	var mana: float = info.get("mana", 0)
-	if mana > 0 and not player.state.spend_mana(mana):
+	if mana > 0 and not _replaying and not player.state.spend_mana(mana):
 		_say("Sem mana", Color("6a9aff"))
 		_cd[i] = 0.3
 		return
 	_cd[i] = info["cooldown"]
 	_swing = 0.0
 	_start_anim()
+	if player.is_local and not _replaying and Net.active:
+		Net.send_power({"k": "p", "i": i, "w": w, "id": str(player.state.power_loadout(w)[i]), "aim": _aim,
+			"tg": _target_point(info.get("range", 8.0)), "at": player.state.grid_pos})
 	player._facing = BuildingRenderer.iso(_aim)
 	var parent := player.get_parent()
 	var el: String = info.get("element", "")
@@ -232,7 +236,7 @@ func _use_power(i: int, w: int, info: Dictionary) -> void:
 			for c in _creatures():
 				if c.grid_pos.distance_to(here) <= info["radius"]:
 					c.take_hit(info["damage"], here, 0.3, player.state)
-					c.slow(info["slow_time"])
+					c.slow(info["slow_time"], player.state)
 			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("8ad8ff"), info["radius"] * Defs.TILE_W * 0.5)
 			Vfx.sparks(parent, player.visual_position(), Color(0.8, 0.95, 1.0), 26, 140.0, 0.5)
 			Vfx.flash(parent, player.position, Color(0.6, 0.85, 1.0), info["radius"] * Defs.TILE_W * 0.6, 0.45, 0.5)
@@ -242,7 +246,7 @@ func _use_power(i: int, w: int, info: Dictionary) -> void:
 			for c in _creatures():
 				if c.grid_pos.distance_to(here) <= info["radius"]:
 					c.take_hit(info["damage"], here, 0.8, player.state)
-					c.stun(info["stun_time"])
+					c.stun(info["stun_time"], player.state)
 			CombatFx.spawn(parent, player.visual_position(), CombatFx.Kind.RING, Color("d8b080"), info["radius"] * Defs.TILE_W * 0.5)
 			CombatFx.puff(parent, player.position, Color(0.6, 0.5, 0.4), 16, 60.0)
 			Vfx.smoke(parent, player.position, 10, info["radius"] * Defs.TILE_W * 0.45, Color(0.55, 0.47, 0.38, 0.5), 0.9)
@@ -442,6 +446,10 @@ func _chain(info: Dictionary, targets: Array[Creature], col: Color) -> void:
 
 
 func _fire_charged(sp: Dictionary) -> void:
+	if player.is_local and not _replaying and Net.active:
+		var w := weapon()
+		Net.send_power({"k": "c", "i": _charge_slot, "w": w, "id": str(player.state.power_loadout(w)[maxi(_charge_slot, 0)]), "aim": _aim,
+			"charge": _charge, "at": player.state.grid_pos})
 	_swing = 0.0
 	_start_anim()
 	var p := _shot(_aim, sp, Color("f0c860"))
@@ -865,3 +873,39 @@ static func _sword_tex() -> ImageTexture:
 		img.set_pixel(p.x, p.y, guard)
 	_sword = ImageTexture.create_from_image(img)
 	return _sword
+
+
+# ===========================================================================
+#  Multijogador: repete aqui o ataque de outro jogador (só o efeito)
+# ===========================================================================
+
+## data: o que Net.send_power mandou. O dano não conta aqui (Creature._ghost):
+## quem atacou já aplicou na tela dele.
+func replay(data: Dictionary) -> void:
+	var w := int(data.get("w", Defs.Item.NONE))
+	var info := Defs.power_info(w, str(data.get("id", "")))
+	if info.is_empty():
+		return
+	var st := player.state
+	# a arma vai para a mão dele só durante o golpe (o host salva a mochila
+	# dele: não pode ficar trocada)
+	var keep_item: int = st.slot_item[st.selected_slot]
+	var keep_count: int = st.slot_count[st.selected_slot]
+	st.slot_item[st.selected_slot] = w
+	st.slot_count[st.selected_slot] = 1
+	if data.has("at"):
+		st.grid_pos = data["at"]
+	_aim = data.get("aim", _aim)
+	player._facing = BuildingRenderer.iso(_aim)
+	_replaying = true
+	target_override = data.get("tg", null)
+	if data.get("k", "p") == "c":
+		_charge = float(data.get("charge", 1.0))
+		_fire_charged(info)
+		_charge = 0.0
+	else:
+		_use_power(int(data.get("i", 0)), w, info)
+	target_override = null
+	_replaying = false
+	st.slot_item[st.selected_slot] = keep_item
+	st.slot_count[st.selected_slot] = keep_count

@@ -118,6 +118,13 @@ func is_dead() -> bool:
 func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> void:
 	if _dead:
 		return
+	if _ghost(attacker):
+		# Golpe de outro jogador repetido aqui só para ver: o dano já foi
+		# contado na tela dele.
+		_flash = 1.0
+		_show_hp = 3.0
+		Vfx.hit(get_parent(), position + Vector2(0, -info.get("height", 16) * 0.5))
+		return
 	var eff := 1.0 # arma forte/fraca contra o material do bicho
 	if attacker and not _dot_hit:
 		eff = Defs.damage_vs(attacker.slot_item[attacker.selected_slot], body_type)
@@ -170,14 +177,18 @@ func take_hit(dmg: int, from: Vector2, knock: float, attacker: PlayerState) -> v
 	_timer = 3.0 # fica bravo/assustado por um tempo, mesmo longe
 
 
-func slow(seconds: float) -> void:
+func slow(seconds: float, by: PlayerState = null) -> void:
+	if _ghost(by):
+		return
 	if puppet:
 		Net.send_status(net_id, "slow", seconds, 0.0)
 		return
 	_slow_t = maxf(_slow_t, seconds)
 
 
-func stun(seconds: float) -> void:
+func stun(seconds: float, by: PlayerState = null) -> void:
+	if _ghost(by):
+		return
 	if puppet:
 		Net.send_status(net_id, "stun", seconds, 0.0)
 		return
@@ -531,6 +542,8 @@ func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
 # ===========================================================================
 
 func poison(dps: float, seconds: float, by: PlayerState) -> void:
+	if _ghost(by):
+		return
 	if puppet:
 		Net.send_status(net_id, "poison", dps, seconds)
 		return
@@ -860,3 +873,8 @@ func _place(delta: float) -> void:
 		sort_pos.y = Game.tile_to_world(center).y + Defs.TILE_H * 0.5 - 0.1
 	position = sort_pos
 	_draw_off = ground_pos - sort_pos + Vector2(0, -_height_visual * Defs.LEVEL_HEIGHT)
+
+
+## Ataque de outro jogador repetido nesta tela (só o efeito, sem dano)?
+static func _ghost(by: PlayerState) -> bool:
+	return by != null and by.peer_id != Game.local_peer_id

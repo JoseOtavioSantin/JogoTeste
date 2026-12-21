@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 						Vfx.quiet_hits = false
 						c._flash = minf(c._flash, 0.3) # não fica piscando branco dentro do fogo
 						if element == "gelo":
-							c.slow(1.0)
+							c.slow(1.0, owner_state)
 			if _t >= duration and _fire and _fire.emitting:
 				_fire.emitting = false # as últimas chamas sobem e somem
 			if _light:
@@ -196,7 +196,7 @@ func _process(delta: float) -> void:
 				if along >= 0.0 and along <= reach and absf(to.cross(dir)) <= 0.8 + c.hit_radius() * 0.5:
 					_hit.append(c)
 					c.take_hit(damage, c.grid_pos - dir, 0.3, owner_state)
-					c.stun(p["stun_time"])
+					c.stun(p["stun_time"], owner_state)
 	var end := duration + (0.8 if kind == Kind.FIELD else 0.0) + (0.4 if kind == Kind.METEOR else 0.0)
 	if _t >= end:
 		queue_free()

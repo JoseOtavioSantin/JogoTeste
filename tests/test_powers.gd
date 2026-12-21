@@ -88,3 +88,45 @@ func test_todo_poder_machuca(t) -> void:
 	game.ui_blocking = false
 	main.queue_free()
 	await t.frames(2)
+
+
+## Multijogador: o ataque de outro jogador aparece nesta tela (flecha, meteoro)
+## mas não tira vida aqui (quem atacou já contou o dano na tela dele).
+func test_ataque_do_amigo_so_visual(t) -> void:
+	var game: Node = t.game
+	var defs: Node = t.defs
+	game.start_world(778)
+	var main: Node = load("res://main.tscn").instantiate()
+	t.root.add_child(main)
+	await t.frames(60)
+	game.ui_blocking = true
+	main._add_remote(2)
+	var friend = main._remotes[2]
+	friend.state.grid_pos = main.player.state.grid_pos + Vector2(-1, 0)
+	await t.frames(2)
+	var C = load("res://entities/creature.gd")
+	var c = C.new()
+	c.setup(defs.Creature.ESQUELETO, Vector2i((friend.state.grid_pos + Vector2(2, 0)).round()), 3, 30)
+	main.player.get_parent().add_child(c)
+	await t.frames(2)
+	c.stun(99.0)
+	friend.state.slot_item[friend.state.selected_slot] = defs.Item.MACHADO
+	var keep: int = defs.Item.MACHADO
+	var before: int = c.hp
+	var shots_before := 0
+	for n in main.player.get_parent().get_children():
+		if n is Projectile:
+			shots_before += 1
+	friend.combat.replay({"k": "p", "i": 0, "w": defs.Item.ARCO, "id": "ataque", "aim": Vector2.RIGHT, "at": friend.state.grid_pos})
+	var shots := 0
+	for n in main.player.get_parent().get_children():
+		if n is Projectile:
+			shots += 1
+	t.check(shots > shots_before, "a flecha do amigo não apareceu")
+	friend.combat.replay({"k": "p", "i": 2, "w": defs.Item.CAJADO_FOGO, "id": "meteoro", "aim": Vector2.RIGHT, "tg": c.grid_pos, "at": friend.state.grid_pos})
+	await _wait(t, 2.0)
+	t.check(c.hp == before, "o ataque repetido do amigo tirou vida aqui: %d -> %d" % [before, c.hp])
+	t.check(friend.state.slot_item[friend.state.selected_slot] == keep, "a mochila do amigo ficou trocada")
+	game.ui_blocking = false
+	main.queue_free()
+	await t.frames(2)

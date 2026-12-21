@@ -77,6 +77,7 @@ func _ready() -> void:
 	Net.peer_joined.connect(_add_remote)
 	Net.peer_left.connect(_remove_remote)
 	Net.remote_moved.connect(_on_remote_moved)
+	Net.remote_power.connect(_on_remote_power)
 
 	# Cavernas: teto que some ao entrar + escuridão com luz em volta do jogador.
 	cave_view = CaveView.new()
@@ -331,3 +332,12 @@ func _on_remote_moved(id: int, data: Dictionary) -> void:
 	var p: Player = _remotes.get(id)
 	if p:
 		p.set_remote_anim(data["f"], data["m"])
+
+
+## Outro jogador usou um poder: repete o efeito aqui (sem dano).
+func _on_remote_power(id: int, data: Dictionary) -> void:
+	if not _remotes.has(id):
+		_add_remote(id)
+	var p: Player = _remotes.get(id)
+	if p and p.state.dungeon_id == player.state.dungeon_id:
+		p.combat.replay(data)

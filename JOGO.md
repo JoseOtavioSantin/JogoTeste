@@ -56,7 +56,7 @@ Jogo cooperativo 2D em visão isométrica, feito em **Godot 4.8 (GDScript)**. Mi
 - **Menu inicial:** continuar, novo jogo (nome, explorador ou exploradora, cor da roupa, seed, modo criativo), carregar, entrar no jogo de um amigo, opções.
 - **Save:** 3 espaços. Salva sozinho a cada 5 minutos e ao fechar a janela.
 - **Aparência:** dá para trocar personagem e cor da roupa a qualquer hora em **Esc → Aparência do personagem**.
-- **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Os bichos, chefes e itens no chão também: o host controla e todos veem os mesmos.
+- **Multijogador (até 4, por IP):** quem tem o mundo aperta **Esc → Abrir para a rede** e passa o IP que aparece. O amigo vai em **Entrar no jogo de um amigo** e digita o IP (porta 24680; pela internet, é preciso abrir essa porta no roteador ou usar um programa de rede virtual como Radmin VPN ou ZeroTier). Construções, minério, estoque, pesquisa, tempo e masmorras são compartilhados. Os bichos, chefes e itens no chão também: o host controla e todos veem os mesmos. Os ataques e poderes de cada um (flechas, bolas de fogo, meteoros, golpes, raios) aparecem na tela de todos; o dano é contado uma vez só, por quem atacou.
 
 ---
 
