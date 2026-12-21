@@ -121,6 +121,8 @@ class MapView extends Control:
 	var _tex: ImageTexture
 	var _origin := Vector2i.ZERO ## tile do pixel (0,0) da imagem
 	var extent := Vector2i.ZERO ## tamanho (em tiles) da área com algo descoberto
+	var step := 1 ## tiles por pixel da imagem (1, ou mais num mundo enorme)
+	const MAX_TEX := 8192 ## lado máximo da imagem do mapa
 	var _generated: Dictionary[Vector2i, Chunk] = {} ## chunks fora da memória
 	var _dragging := false
 
@@ -129,12 +131,17 @@ class MapView extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
-	## Monta a imagem de todos os chunks com algo descoberto.
+	## Monta a imagem de todos os chunks com algo descoberto (só do andar onde
+	## o jogador está: o mundo OU o andar das masmorras, que fica em y >= 30000;
+	## misturar os dois dava uma imagem gigante que a placa de vídeo recusa).
 	func rebuild() -> void:
+		var in_dungeon := state != null and state.dungeon_id != ""
 		var coords: Array[Vector2i] = []
 		for cc: Vector2i in Game.revealed:
-			coords.append(cc)
+			if (cc.y * Chunk.SIZE >= DungeonSites.PLANE_Y) == in_dungeon:
+				coords.append(cc)
 		if coords.is_empty():
+			_tex = null
 			return
 		var lo := coords[0]
 		var hi := coords[0]
@@ -143,7 +150,9 @@ class MapView extends Control:
 			hi = Vector2i(maxi(hi.x, cc.x), maxi(hi.y, cc.y))
 		_origin = lo * Chunk.SIZE
 		extent = (hi - lo + Vector2i.ONE) * Chunk.SIZE
-		var img := Image.create_empty((hi.x - lo.x + 1) * Chunk.SIZE, (hi.y - lo.y + 1) * Chunk.SIZE, false, Image.FORMAT_RGBA8)
+		# Trava de tamanho: mundo explorado enorme vira 1 pixel a cada "step" tiles.
+		step = maxi(1, ceili(float(maxi(extent.x, extent.y)) / MAX_TEX))
+		var img := Image.create_empty(ceili(float(extent.x) / step), ceili(float(extent.y) / step), false, Image.FORMAT_RGBA8)
 		for cc in coords:
 			var seen: PackedByteArray = Game.revealed[cc]
 			var c := _chunk(cc)
@@ -152,7 +161,9 @@ class MapView extends Control:
 				if seen[i] == 0:
 					continue
 				var p := base + Vector2i(i % Chunk.SIZE, i / Chunk.SIZE)
-				img.set_pixelv(p, _color(c, i, cc * Chunk.SIZE + Vector2i(i % Chunk.SIZE, i / Chunk.SIZE)))
+				if step > 1 and (p.x % step != 0 or p.y % step != 0):
+					continue
+				img.set_pixelv(p / step, _color(c, i, cc * Chunk.SIZE + Vector2i(i % Chunk.SIZE, i / Chunk.SIZE)))
 		_tex = ImageTexture.create_from_image(img)
 		queue_redraw()
 
@@ -160,8 +171,14 @@ class MapView extends Control:
 	## no começo, quando só a base foi explorada).
 	func fit_zoom() -> void:
 		var area := size if size.x > 10.0 else get_viewport_rect().size - Vector2(140, 160)
-		var span := float(maxi(extent.x + extent.y, 1))
-		zoom = clampf(minf(area.x * 0.85 / span, area.y * 0.85 / (span * 0.5)), MIN_ZOOM, MAX_ZOOM)
+		# Distância (em "unidades de zoom") do centro até o canto mais longe do
+		# que foi descoberto, na horizontal e na vertical da tela.
+		var need := Vector2(1, 1)
+		for k in 4:
+			var corner := Vector2(_origin) + Vector2(extent.x * (k % 2), extent.y * (k / 2)) - pan
+			need.x = maxf(need.x, absf(corner.x - corner.y))
+			need.y = maxf(need.y, absf(corner.x + corner.y) * 0.5)
+		zoom = clampf(minf(area.x * 0.47 / need.x, area.y * 0.47 / need.y), MIN_ZOOM, MAX_ZOOM)
 		queue_redraw()
 
 
@@ -222,7 +239,7 @@ class MapView extends Control:
 			# tile fica no meio do pixel (+0.5).
 			var a := _axes()
 			var o := grid_to_screen(Vector2(_origin) - Vector2(0.5, 0.5))
-			draw_set_transform_matrix(Transform2D(a[0], a[1], o))
+			draw_set_transform_matrix(Transform2D(a[0] * step, a[1] * step, o))
 			draw_texture(_tex, Vector2.ZERO)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		# Acampamento(s)
