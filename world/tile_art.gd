@@ -19,7 +19,7 @@ extends RefCounted
 ## user://tile_cache. Mude ART_VERSION sempre que alterar algum desenho.
 
 const K := 3
-const ART_VERSION := 24
+const ART_VERSION := 25
 ## Marcas no alfa (o shader do chão anima): água e lava.
 const WATER_ALPHA := 0.97
 const LAVA_ALPHA := 0.94
@@ -67,8 +67,13 @@ const BLOCK_TEX := {
 }
 
 
+## Desligado: o usuário não gostou das texturas geradas (2026-12-21). O terreno
+## volta a ser desenhado em código; ligue de novo quando houver imagens melhores.
+const USE_TERRAIN_TEXTURES := false
+
+
 static func terrain_tex_exists(name: String) -> bool:
-	return ResourceLoader.exists(TERRAIN_DIR + name + ".jpeg")
+	return USE_TERRAIN_TEXTURES and ResourceLoader.exists(TERRAIN_DIR + name + ".jpeg")
 
 
 ## Tiles do chão por repetição da textura (o shader do CaveView usa o mesmo).
